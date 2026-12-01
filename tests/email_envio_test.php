@@ -79,6 +79,25 @@ try {
     confere('erro cabe na coluna (até 255)', is_string($r) && mb_strlen($r) <= 255, true);
     confere('erro em menos de 20 s', microtime(true) - $t0 < 20, true);
 
+    // Conexão SSL derrubada na negociação (o que a Hostinger faz às vezes): o motivo real vai junto do erro
+    $r = email_enviar(['seguranca' => 'ssl'] + $cfg, 'maria@t.test', 'Maria', $msg);
+    confere('SSL derrubado dá erro', is_string($r) && $r !== '', true);
+    confere('SSL derrubado: erro traz o detalhe da conexão (' . $r . ')', is_string($r) && str_contains($r, 'stream_socket_client'), true);
+    confere('SSL derrubado: erro cabe na coluna', is_string($r) && mb_strlen($r) <= 255, true);
+    confere('SSL derrubado: motivo curto começa pela falha de conexão',
+        email_motivo_curto((string) $r) !== '' && str_starts_with((string) $r, 'Não foi possível conectar ao servidor SMTP'), true);
+
+    // Servidor fora do ar por um instante: tenta de novo e o e-mail sai
+    @unlink($arquivo);
+    $volta = proc_open([PHP_BINARY, __DIR__ . '/smtp_falso.php', '25255', $arquivo, 'atraso=3'], [], $p3);
+    $t0 = microtime(true);
+    $r = email_enviar(['porta' => 25255] + $cfg, 'maria@t.test', 'Maria', $msg);
+    $tempo = microtime(true) - $t0;
+    proc_terminate($volta);
+    proc_close($volta);
+    confere('servidor que volta logo: e-mail sai na nova tentativa (' . round($tempo, 1) . ' s)', $r, null);
+    confere('servidor que volta logo: mensagem recebida uma vez', substr_count((string) @file_get_contents($arquivo), '====='), 1);
+
     // Servidor que aceita a conexão e trava: também tem de desistir em segundos
     $mudo = proc_open([PHP_BINARY, __DIR__ . '/smtp_falso.php', '25253', $arquivo . '.mudo', 'mudo'], [], $p2);
     usleep(500000);

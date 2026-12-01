@@ -298,11 +298,48 @@ function email_enviar(?array $cfg, string $para, string $nome_para, array $msg):
         foreach ($msg['imagens_dados'] ?? [] as $cid => $img) {
             $mail->addStringEmbeddedImage((string) $img['dados'], $cid, $cid . '.png', \PHPMailer\PHPMailer\PHPMailer::ENCODING_BASE64, (string) ($img['tipo'] ?? 'image/png'));
         }
-        $mail->send();
-        return null;
     } catch (\Throwable $e) {
         $motivo = trim($mail->ErrorInfo !== '' ? $mail->ErrorInfo : $e->getMessage());
         return mb_substr($motivo !== '' ? $motivo : 'falha no envio', 0, 255);
+    }
+
+    // O PHPMailer guarda o motivo real de uma conexão que não abriu (ex.: SSL derrubado na negociação) só nas
+    // linhas de depuração; o erro que ele devolve fica sem detalhe. Guardamos apenas essas linhas (nada do
+    // diálogo com o servidor, que inclui o login).
+    $falhas_conexao = [];
+    $mail->SMTPDebug   = \PHPMailer\PHPMailer\SMTP::DEBUG_CONNECTION;
+    $mail->Debugoutput = function ($linha) use (&$falhas_conexao) {
+        if (preg_match('/^Connection failed\. Error #\d+: (.*?)(?: \[[^\]]*\])?\s*$/s', (string) $linha, $m)) {
+            $falhas_conexao[] = trim(preg_replace('/\s+/', ' ', $m[1]));
+        }
+    };
+
+    // A conexão com a caixa do domínio falha às vezes por um instante: tenta de novo, com uma pausa,
+    // só quando nem chegou a conectar e enquanto se passaram poucos segundos (o aviso do Mercado Pago espera a resposta).
+    $tentativas = 3;
+    $t0 = microtime(true);
+    for ($n = 1; ; $n++) {
+        $falhas_conexao = [];
+        try {
+            $mail->send();
+            return null;
+        } catch (\Throwable $e) {
+            $erro_smtp   = $mail->getSMTPInstance()->getError();
+            $nao_conectou = ($erro_smtp['error'] ?? '') === 'Failed to connect to server';
+            if ($nao_conectou && $n < $tentativas && microtime(true) - $t0 < 8) {
+                sleep(2);
+                continue;
+            }
+            if ($nao_conectou) {
+                $detalhe = $falhas_conexao ? implode(' ', array_unique($falhas_conexao))
+                         : trim(($erro_smtp['smtp_code'] ?? '') . ' ' . ($erro_smtp['smtp_code_ex'] ?? ''));
+                $motivo = 'Não foi possível conectar ao servidor SMTP (' . $n . ' tentativa' . ($n > 1 ? 's' : '') . ')'
+                        . ($detalhe !== '' ? ': ' . $detalhe : '.');
+            } else {
+                $motivo = trim($mail->ErrorInfo !== '' ? $mail->ErrorInfo : $e->getMessage());
+            }
+            return mb_substr($motivo !== '' ? $motivo : 'falha no envio', 0, 255);
+        }
     }
 }
 

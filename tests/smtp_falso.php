@@ -1,11 +1,15 @@
 <?php
 /**
  * Servidor SMTP falso, só para testes: aceita qualquer login e guarda cada mensagem num arquivo.
- * Uso: php tests/smtp_falso.php <porta> <arquivo> [mudo]
+ * Uso: php tests/smtp_falso.php <porta> <arquivo> [mudo | atraso=<segundos>]
  * Com "mudo": aceita a conexão e nunca responde (servidor travado).
+ * Com "atraso=N": só abre a porta depois de N segundos (servidor que volta logo após uma falha).
  * Cada mensagem recebida é anexada ao arquivo, seguida de uma linha "=====". Roda até ser encerrado.
  */
 [$porta, $arquivo] = [(int) ($argv[1] ?? 2525), (string) ($argv[2] ?? 'smtp_falso.txt')];
+if (preg_match('/^atraso=(\d+(?:\.\d+)?)$/', (string) ($argv[3] ?? ''), $m)) {
+    usleep((int) ((float) $m[1] * 1000000));
+}
 $srv = stream_socket_server("tcp://127.0.0.1:$porta", $errno, $errstr);
 if (!$srv) {
     fwrite(STDERR, "não abriu a porta $porta: $errstr\n");
