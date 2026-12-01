@@ -105,6 +105,7 @@ code { background: #E8ECF6; padding: .1rem .35rem; border-radius: 4px; font-size
 .adm-selo--pago { background: #DDF3E4; color: var(--ok); }
 .adm-selo--cancelado { background: #F6DAD7; color: var(--erro); }
 .adm-selo--expirado { background: #E4E7EE; color: var(--suave); }
+.adm-forma { font-size: .8rem; color: var(--suave); white-space: nowrap; }
 .adm-selo--alerta { background: #F6DAD7; color: var(--erro); font-size: .75rem; }
 
 /* Filtros */

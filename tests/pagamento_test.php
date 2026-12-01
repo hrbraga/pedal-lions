@@ -30,6 +30,13 @@ function confere(string $nome, $obtido, $esperado): void
     }
 }
 
+// Forma de pagamento na coluna Situação da lista do painel
+confere('situação: pago por Pix', pagamento_forma_situacao('pago', 'pix', 1), 'Pix');
+confere('situação: pago no cartão', pagamento_forma_situacao('pago', 'visa', 2), 'Cartão visa em 2x');
+confere('situação: pago sem pagamento online', pagamento_forma_situacao('pago', null, null), 'no painel');
+confere('situação: pendente não mostra forma', pagamento_forma_situacao('pendente', 'pix', 1), '');
+confere('situação: cancelado não mostra forma', pagamento_forma_situacao('cancelado', null, null), '');
+
 $pdo = db();
 $seq = 0;
 /** Insere uma inscrição de teste e devolve o id. $expira: expressão SQL (ex.: "NOW() - INTERVAL 1 MINUTE") ou null. */

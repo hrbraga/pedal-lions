@@ -58,6 +58,16 @@ function pagamento_forma_texto(?string $metodo, $parcelas): string
     return 'Cartão ' . $metodo . ' em ' . max(1, (int) $parcelas) . 'x';
 }
 
+/** Forma de pagamento ao lado do selo "Pago" na lista do painel; paga sem pagamento online = 'no painel'. */
+function pagamento_forma_situacao(string $status, ?string $metodo, $parcelas): string
+{
+    if ($status !== 'pago') {
+        return '';
+    }
+    $forma = pagamento_forma_texto($metodo, $parcelas);
+    return $forma !== '' ? $forma : 'no painel';
+}
+
 /** Pix pendente mais recente da inscrição: ['copia_cola','qr_base64','expira_em'] ou null. */
 function pagamento_pix_atual(PDO $pdo, int $inscricao_id): ?array
 {
