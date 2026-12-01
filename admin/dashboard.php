@@ -48,7 +48,9 @@ function dash_grafico(string $id, string $titulo, array $linhas, string $nota = 
     if (!$linhas || $max === 0) {
         return $h . '<p class="dash-vazio">Ainda sem inscrições.</p></section>';
     }
-    $h .= '<ul class="dash-legenda" aria-hidden="true"><li><i class="dash-cor-pagas"></i>Pagas</li><li><i class="dash-cor-pendentes"></i>Pendentes</li></ul>';
+    $com_pendentes = array_sum(array_column($linhas, 'pendentes')) > 0; // ex.: forma de pagamento só tem pagas
+    $h .= '<ul class="dash-legenda" aria-hidden="true"><li><i class="dash-cor-pagas"></i>Pagas</li>'
+        . ($com_pendentes ? '<li><i class="dash-cor-pendentes"></i>Pendentes</li>' : '') . '</ul>';
     $h .= '<div class="dash-barras">';
     foreach ($linhas as $l) {
         $tot = $l['pagas'] + $l['pendentes'];
@@ -130,6 +132,7 @@ require __DIR__ . '/_topo.php';
     <?= dash_grafico('camisetas', 'Camisetas por modelo e tamanho', $r['camisetas_modelo']) ?>
     <?= dash_grafico('cidades', 'Cidades', $r['cidades'], 'As 10 com mais inscritos.') ?>
     <?= dash_grafico('equipes', 'Equipes', $r['equipes'], 'As 10 maiores.') ?>
+    <?= dash_grafico('formas', 'Forma de pagamento', $r['formas'], 'Só inscrições pagas. Cortesias: marcadas como cortesia ou com cupom de 100%.') ?>
 </div>
 
 <section class="dash-grafico dash-grafico--largo" data-grafico="por-dia">

@@ -59,6 +59,34 @@ confere('equipes e sem equipe', [$r['equipes'], $r['sem_equipe']], [[
     ['rotulo' => 'Pedal Forte', 'pagas' => 2, 'pendentes' => 0], ['rotulo' => 'Trilheiros', 'pagas' => 0, 'pendentes' => 1]], 1]);
 confere('por dia', $r['por_dia'], [['data' => '2026-12-01', 'qtd' => 2], ['data' => '2026-12-02', 'qtd' => 2]]);
 
+// Forma de pagamento (só pagas): Pix e cartão do Mercado Pago, formas do painel, cortesias (forma ou cupom de 100%)
+$f = function (string $status, ?string $metodo, ?string $forma, ?int $cupom = null, float $insc = 85.0, float $desc = 0.0) {
+    return ['status' => $status, 'pag_metodo' => $metodo, 'pagamento_forma' => $forma, 'cupom_id' => $cupom,
+            'valor_inscricao' => $insc, 'valor_desconto' => $desc];
+};
+confere('grupo: Pix pelo site', dash_forma_grupo($f('pago', 'pix', null)), 'Pix Mercado Pago');
+confere('grupo: Pix Mercado Pago marcado no painel', dash_forma_grupo($f('pago', null, 'pix_mp')), 'Pix Mercado Pago');
+confere('grupo: cartão pelo site', dash_forma_grupo($f('pago', 'visa', null)), 'Cartão Mercado Pago');
+confere('grupo: dinheiro', dash_forma_grupo($f('pago', null, 'dinheiro')), 'Dinheiro');
+confere('grupo: maquininha', dash_forma_grupo($f('pago', null, 'cartao_maquininha')), 'Cartão (maquininha)');
+confere('grupo: cortesia', dash_forma_grupo($f('pago', null, 'cortesia')), 'Cortesias');
+confere('grupo: cupom de 100%', dash_forma_grupo($f('pago', null, null, 7, 85.0, 85.0)), 'Cortesias');
+confere('grupo: cupom de 100% com camiseta paga no Pix', dash_forma_grupo($f('pago', 'pix', null, 7, 85.0, 85.0)), 'Cortesias');
+confere('grupo: cupom parcial não é cortesia', dash_forma_grupo($f('pago', 'pix', null, 7, 85.0, 20.0)), 'Pix Mercado Pago');
+confere('grupo: confirmada no painel sem forma', dash_forma_grupo($f('pago', null, null)), 'Não informada');
+confere('grupo: pendente não entra', dash_forma_grupo($f('pendente', 'pix', null)), null);
+$rf = dash_resumo([
+    $f('pago', 'pix', null), $f('pago', 'pix', null), $f('pago', null, 'pix_mp'), $f('pago', 'master', null),
+    $f('pago', null, 'dinheiro'), $f('pago', null, 'cortesia'), $f('pago', null, null, 3, 85.0, 85.0),
+    $f('pendente', null, null), $f('cancelado', null, 'dinheiro'),
+], $cats, $modelos, $tamanhos, '2027-03-14', 0);
+confere('formas: só as que têm, mais usadas primeiro', $rf['formas'], [
+    ['rotulo' => 'Pix Mercado Pago', 'pagas' => 3, 'pendentes' => 0],
+    ['rotulo' => 'Cortesias', 'pagas' => 2, 'pendentes' => 0],
+    ['rotulo' => 'Cartão Mercado Pago', 'pagas' => 1, 'pendentes' => 0],
+    ['rotulo' => 'Dinheiro', 'pagas' => 1, 'pendentes' => 0]]);
+confere('formas: sem pagas, vazio', dash_resumo([$f('pendente', null, null)], $cats, $modelos, $tamanhos, '2027-03-14', 0)['formas'], []);
+
 // Mais de 10 cidades: as 10 maiores e "Outras"
 $muitas = [];
 for ($k = 1; $k <= 12; $k++) {

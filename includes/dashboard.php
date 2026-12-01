@@ -5,6 +5,7 @@
  * Cada linha de gráfico tem o formato ['rotulo' => ..., 'pagas' => n, 'pendentes' => n].
  */
 require_once __DIR__ . '/lista_publica.php'; // lista_texto_busca(): junta "Cornélio" e "cornelio"
+require_once __DIR__ . '/pagamento.php';     // PAGAMENTO_FORMAS
 
 const DASH_FAIXAS = ['Até 17' => [0, 17], '18–29' => [18, 29], '30–39' => [30, 39], '40–49' => [40, 49], '50–59' => [50, 59], '60+' => [60, 200]];
 const DASH_TOP = 10;
@@ -14,6 +15,30 @@ function dash_idade(string $nascimento, string $data_evento): int
 {
     $n = new DateTime($nascimento);
     return (int) $n->diff(new DateTime($data_evento))->y;
+}
+
+/**
+ * Grupo da forma de pagamento de uma inscrição paga (null se não paga). Cupom que cobre a inscrição inteira conta
+ * como cortesia, mesmo que a camiseta tenha sido paga; Pix do site e "Pix Mercado Pago" marcado no painel se juntam.
+ */
+function dash_forma_grupo(array $i): ?string
+{
+    if (($i['status'] ?? '') !== 'pago') {
+        return null;
+    }
+    $forma = (string) ($i['pagamento_forma'] ?? '');
+    $cupom_total = !empty($i['cupom_id']) && (float) ($i['valor_desconto'] ?? 0) >= (float) ($i['valor_inscricao'] ?? 0) - 0.004;
+    if ($forma === 'cortesia' || $cupom_total) {
+        return 'Cortesias';
+    }
+    $metodo = (string) ($i['pag_metodo'] ?? '');
+    if ($metodo === 'pix' || ($metodo === '' && $forma === 'pix_mp')) {
+        return 'Pix Mercado Pago';
+    }
+    if ($metodo !== '') {
+        return 'Cartão Mercado Pago';
+    }
+    return PAGAMENTO_FORMAS[$forma] ?? 'Não informada';
 }
 
 function dash_faixa(int $idade): string
@@ -28,7 +53,8 @@ function dash_faixa(int $idade): string
 
 /**
  * Resumo para o dashboard.
- * $inscricoes: linhas com status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em.
+ * $inscricoes: linhas com status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em
+ *              e, para a forma de pagamento, pag_metodo, pagamento_forma, cupom_id, valor_inscricao, valor_desconto.
  * $vagas = 0 → sem limite (vagas_restantes null).
  */
 function dash_resumo(array $inscricoes, array $categorias, array $modelos, array $tamanhos, string $data_evento, int $vagas): array
@@ -58,7 +84,7 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
             $cam[$m['slug'] . '|' . $t] = $vazia($m['nome'] . ' – ' . $t);
         }
     }
-    $cidades = $equipes = $dias = [];
+    $cidades = $equipes = $dias = $formas = [];
     $pagas = $pendentes = $cam_pagas = $cam_pend = $sem_equipe = 0;
 
     foreach ($inscricoes as $i) {
@@ -96,6 +122,9 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
             $sem_equipe++;
         } else {
             $somar($equipes, lista_texto_busca($equipe), $equipe, $col);
+        }
+        if (($grupo = dash_forma_grupo($i)) !== null) {
+            $somar($formas, $grupo, $grupo, 'pagas');
         }
         $dia = substr((string) ($i['criado_em'] ?? ''), 0, 10);
         if ($dia !== '') {
@@ -138,6 +167,7 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
         'cidades'          => $cidades,
         'equipes'          => array_slice($ordenar(array_values($equipes)), 0, DASH_TOP),
         'sem_equipe'       => $sem_equipe,
+        'formas'           => $ordenar(array_values($formas)),
         'por_dia'          => array_map(function ($d, $q) {
             return ['data' => $d, 'qtd' => $q];
         }, array_keys($dias), array_values($dias)),
@@ -147,6 +177,8 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
 /** Inscrições com os campos que o dashboard usa (nada de CPF, contato ou saúde). */
 function dash_inscricoes(PDO $pdo): array
 {
-    return $pdo->query("SELECT status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em
+    return $pdo->query("SELECT status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em,
+                               pagamento_forma, cupom_id, valor_inscricao, valor_desconto,
+                               (SELECT p.metodo FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_metodo
                         FROM inscricoes WHERE status IN ('pago', 'pendente')")->fetchAll();
 }
