@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS inscricoes (
     pago_em DATETIME NULL,
     expira_em DATETIME NULL,                         -- prazo para pagar (pagamento online); NULL = não expira
     pagamento_mp_id VARCHAR(30) NULL,                -- pagamento do Mercado Pago que quitou a inscrição
+    pagamento_forma VARCHAR(20) NULL,                -- forma escolhida ao confirmar pelo painel (dinheiro, pix_mp, ...)
     pagamento_alerta VARCHAR(255) NULL,              -- destaque no painel (ex.: "paga sem vaga — devolver o dinheiro")
     email_pago_em DATETIME NULL,                     -- quando saiu o e-mail de pagamento confirmado
     email_pago_erro VARCHAR(255) NULL,               -- motivo da última falha no envio

@@ -36,6 +36,16 @@ confere('situação: pago no cartão', pagamento_forma_situacao('pago', 'visa', 
 confere('situação: pago sem pagamento online', pagamento_forma_situacao('pago', null, null), 'no painel');
 confere('situação: pendente não mostra forma', pagamento_forma_situacao('pendente', 'pix', 1), '');
 confere('situação: cancelado não mostra forma', pagamento_forma_situacao('cancelado', null, null), '');
+confere('formas manuais', array_values(PAGAMENTO_FORMAS),
+    ['Dinheiro', 'Pix direto', 'Pix Mercado Pago', 'Transferência', 'Cartão (maquininha)', 'Cortesia']);
+confere('formas: chaves', array_keys(PAGAMENTO_FORMAS), ['dinheiro', 'pix_direto', 'pix_mp', 'transferencia', 'cartao_maquininha', 'cortesia']);
+confere('situação: pago em dinheiro no painel', pagamento_forma_situacao('pago', null, null, 'dinheiro'), 'Dinheiro');
+confere('situação: pagamento online vale mais que a forma manual', pagamento_forma_situacao('pago', 'pix', 1, 'pix_mp'), 'Pix');
+confere('situação: forma desconhecida vira "no painel"', pagamento_forma_situacao('pago', null, null, 'xyz'), 'no painel');
+confere('situação: pendente ignora forma manual', pagamento_forma_situacao('pendente', null, null, 'dinheiro'), '');
+confere('rótulo: manual', pagamento_forma_rotulo(null, null, 'cortesia'), 'Cortesia');
+confere('rótulo: online', pagamento_forma_rotulo('visa', 3, null), 'Cartão visa em 3x');
+confere('rótulo: nada', pagamento_forma_rotulo(null, null, null), '');
 
 $pdo = db();
 $seq = 0;
@@ -243,6 +253,59 @@ try {
     confere('duplicidade: alerta devolver', str_contains((string) $l['pagamento_alerta'], 'pagamento em duplicidade — devolver o dinheiro'), true);
     confere('duplicidade: alerta tem o id', str_contains((string) $l['pagamento_alerta'], (string) $mp1b['id']), true);
     confere('duplicidade: pagamento que quitou não muda', $l['pagamento_mp_id'], (string) $mp1['id']);
+
+    // ---- Confirmada à mão, mas o atleta pagou pelo Pix do Mercado Pago ----
+    $forma = fn (int $id, ?string $f) => $pdo->prepare('UPDATE inscricoes SET pagamento_forma = :f WHERE id = :id')->execute([':f' => $f, ':id' => $id]);
+    $m1 = insc_teste(['cpf' => '90000000031', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
+    $forma($m1, 'dinheiro');
+    $mpm1 = pagamento_falso($m1, 'approved');
+    confere('manual em dinheiro + Pix aprovado → duplicidade (como antes)', pagamento_processar($pdo, $mpm1, 0, $site, null), 'duplicidade');
+    pagamento_alertar($pdo, $m1, 'outro aviso');
+    $forma($m1, 'pix_mp');
+    confere('corrigir para Pix Mercado Pago liga ao pagamento', pagamento_vincular_mp($pdo, $m1), (string) $mpm1['id']);
+    $l = linha($m1);
+    confere('ligado: pagamento que quitou', $l['pagamento_mp_id'], (string) $mpm1['id']);
+    confere('ligado: alerta de duplicidade some, o outro fica', $l['pagamento_alerta'], 'outro aviso');
+    confere('ligado: continua paga', $l['status'], 'pago');
+
+    $mc = insc_teste(['cpf' => '90000000034', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
+    $forma($mc, 'pix_mp');
+    confere('manual como Pix Mercado Pago + cartão aprovado → duplicidade', pagamento_processar($pdo, pagamento_falso($mc, 'approved', 'APRO'), 0, $site, null), 'duplicidade');
+    confere('cartão não é ligado como Pix', pagamento_vincular_mp($pdo, $mc), null);
+
+    $m2 = insc_teste(['cpf' => '90000000032', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
+    $forma($m2, 'pix_mp');
+    confere('Pix Mercado Pago sem pagamento registrado: nada a ligar', pagamento_vincular_mp($pdo, $m2), null);
+    confere('aviso: sem Pix registrado manda conferir', str_contains(pagamento_aviso_pix_mp($pdo, $m2, 'pix_mp'), 'Conferir no Mercado Pago'), true);
+    confere('aviso: outras formas não dizem nada', pagamento_aviso_pix_mp($pdo, $m2, 'dinheiro'), '');
+    $mpm2 = pagamento_falso($m2, 'approved');
+    confere('manual como Pix Mercado Pago + aviso aprovado → vinculado', pagamento_processar($pdo, $mpm2, 0, $site, null), 'vinculado');
+    $l = linha($m2);
+    confere('vinculado: sem alerta', $l['pagamento_alerta'], null);
+    confere('vinculado: pagamento que quitou', $l['pagamento_mp_id'], (string) $mpm2['id']);
+    confere('vinculado: lista mostra Pix', pagamento_forma_situacao('pago', 'pix', 1, 'pix_mp'), 'Pix');
+    $mpm2b = pagamento_falso($m2, 'approved', 'APRO');
+    confere('segundo pagamento depois de ligado → duplicidade', pagamento_processar($pdo, $mpm2b, 0, $site, null), 'duplicidade');
+
+    // Pix pago, mas o site ainda o tinha como pendente (aviso perdido): "Conferir no Mercado Pago" liga
+    $m4 = insc_teste(['cpf' => '90000000035', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
+    $mpm4 = pagamento_falso($m4, 'approved');
+    pagamento_registrar($pdo, $m4, ['status' => 'pending'] + $mpm4);
+    $forma($m4, 'dinheiro');
+    pagamento_consultar($pdo, $cfg_mp, linha($m4), 0, $site, null);
+    confere('conferir numa paga em dinheiro não mexe', linha($m4)['pagamento_mp_id'], null);
+    $forma($m4, 'pix_mp');
+    $pdo->exec('UPDATE pagamentos SET consultado_em = NULL');
+    pagamento_consultar($pdo, $cfg_mp, linha($m4), 0, $site, null);
+    $l = linha($m4);
+    confere('conferir numa paga como Pix Mercado Pago liga ao Pix', $l['pagamento_mp_id'], (string) $mpm4['id']);
+    confere('conferir: sem alerta', $l['pagamento_alerta'], null);
+
+    $m3 = insc_teste(['cpf' => '90000000033', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
+    $forma($m3, 'pix_mp');
+    $pdo->prepare('UPDATE inscricoes SET valor_total = 50.00 WHERE id = :id')->execute([':id' => $m3]);
+    pagamento_registrar($pdo, $m3, ['payment_method_id' => 'pix', 'status' => 'approved', 'transaction_amount' => 92.70] + pagamento_falso($m3, 'approved'));
+    confere('Pix com valor diferente não é ligado', pagamento_vincular_mp($pdo, $m3), null);
 
     $p6 = insc_teste(['cpf' => '90000000016', 'status' => 'cancelado']);
     confere('cancelada + approved → duplicidade', pagamento_processar($pdo, pagamento_falso($p6, 'approved'), 0, $site, null), 'duplicidade');

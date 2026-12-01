@@ -1,6 +1,6 @@
 <?php
 /**
- * Ações sobre uma inscrição: confirmar pagamento, reabrir (voltar a pendente), cancelar, excluir ou
+ * Ações sobre uma inscrição: confirmar pagamento (com a forma), corrigir a forma, reabrir (voltar a pendente), cancelar, excluir ou
  * enviar de novo o e-mail de pagamento confirmado.
  */
 require __DIR__ . '/_bootstrap.php';
@@ -25,7 +25,7 @@ $acao = post_txt('acao');
 
 try {
     $pdo = db();
-    $st = $pdo->prepare('SELECT id, codigo, nome, email, cpf, status, pago_em, email_pago_em, expira_em FROM inscricoes WHERE id = :id');
+    $st = $pdo->prepare('SELECT id, codigo, nome, email, cpf, status, pago_em, email_pago_em, expira_em, pagamento_mp_id, pagamento_forma FROM inscricoes WHERE id = :id');
     $st->execute([':id' => $id]);
     $insc = $st->fetch();
 
@@ -37,6 +37,11 @@ try {
 
     switch ($acao) {
         case 'pago':
+            $forma = post_txt('forma');
+            if (!isset(PAGAMENTO_FORMAS[$forma])) {
+                flash('erro', 'Escolha a forma de pagamento.');
+                break;
+            }
             // Expirada que pagou por fora: só volta se ainda houver vaga e o CPF não tiver outra inscrição ativa
             $trava = false;
             if ($insc['status'] === 'expirado') {
@@ -50,20 +55,36 @@ try {
                     break;
                 }
             }
-            $pdo->prepare("UPDATE inscricoes SET status = 'pago', pago_em = COALESCE(pago_em, NOW()) WHERE id = :id")->execute([':id' => $id]);
+            $pdo->prepare("UPDATE inscricoes SET status = 'pago', pago_em = COALESCE(pago_em, NOW()), pagamento_forma = :f WHERE id = :id")->execute([':f' => $forma, ':id' => $id]);
             liberar_trava_vagas($pdo, $trava);
+            $aviso_mp = pagamento_aviso_pix_mp($pdo, $id, $forma);
             pagamento_cancelar_pix_pendentes($pdo, mp_config(), $id); // pagou por fora: o Pix do site deixa de valer
             // Avisa o atleta por e-mail uma vez só (reconfirmar depois de voltar a pendente não reenvia)
             if (!empty($insc['email_pago_em'])) {
-                flash('ok', 'Pagamento confirmado: ' . $insc['nome'] . '. O e-mail de confirmação já tinha sido enviado.');
+                flash('ok', 'Pagamento confirmado: ' . $insc['nome'] . '. O e-mail de confirmação já tinha sido enviado.' . $aviso_mp);
                 break;
             }
             $erro = email_pago_enviar($pdo, $id, email_site_base($_SERVER), email_config());
             if ($erro === null) {
-                flash('ok', 'Pagamento confirmado: ' . $insc['nome'] . '. E-mail enviado para ' . $insc['email'] . '.');
+                flash('ok', 'Pagamento confirmado: ' . $insc['nome'] . '. E-mail enviado para ' . $insc['email'] . '.' . $aviso_mp);
             } else {
-                flash('erro', 'Pagamento confirmado: ' . $insc['nome'] . '. O e-mail não foi enviado (' . email_motivo_curto($erro) . '). Use "Reenviar e-mail de confirmação" na inscrição.');
+                flash('erro', 'Pagamento confirmado: ' . $insc['nome'] . '. O e-mail não foi enviado (' . email_motivo_curto($erro) . '). Use "Reenviar e-mail de confirmação" na inscrição.' . $aviso_mp);
             }
+            break;
+
+        case 'forma':
+            // Corrige a forma de uma inscrição paga pelo painel (a paga pelo site já tem a forma do Mercado Pago)
+            $forma = post_txt('forma');
+            if ($insc['status'] !== 'pago' || (string) $insc['pagamento_mp_id'] !== '') {
+                flash('erro', 'Só dá para escolher a forma de uma inscrição paga confirmada pelo painel.');
+                break;
+            }
+            if (!isset(PAGAMENTO_FORMAS[$forma])) {
+                flash('erro', 'Escolha a forma de pagamento.');
+                break;
+            }
+            $pdo->prepare('UPDATE inscricoes SET pagamento_forma = :f WHERE id = :id')->execute([':f' => $forma, ':id' => $id]);
+            flash('ok', 'Forma de pagamento: ' . PAGAMENTO_FORMAS[$forma] . '.' . pagamento_aviso_pix_mp($pdo, $id, $forma));
             break;
 
         case 'email_pago':
@@ -81,7 +102,7 @@ try {
 
         case 'pendente':
             // Pendente feita à mão no painel não expira (expira_em = NULL)
-            $pdo->prepare("UPDATE inscricoes SET status = 'pendente', pago_em = NULL, expira_em = NULL WHERE id = :id")->execute([':id' => $id]);
+            $pdo->prepare("UPDATE inscricoes SET status = 'pendente', pago_em = NULL, expira_em = NULL, pagamento_forma = NULL WHERE id = :id")->execute([':id' => $id]);
             flash('ok', 'Inscrição de ' . $insc['nome'] . ' voltou para pendente.');
             break;
 
@@ -118,7 +139,8 @@ try {
             pagamento_consultar($pdo, $cfg_mp, $insc, (int) (evento()['inscricoes_vagas'] ?? 0), email_site_base($_SERVER), email_config());
             $st->execute([':id' => $id]);
             $depois = $st->fetch();
-            flash('ok', $depois['status'] === $insc['status'] ? 'Conferido no Mercado Pago: nenhum pagamento aprovado.' : 'Conferido no Mercado Pago: pagamento encontrado e aplicado.');
+            $mudou = $depois['status'] !== $insc['status'] || (string) $depois['pagamento_mp_id'] !== (string) $insc['pagamento_mp_id'];
+            flash('ok', !$mudou ? 'Conferido no Mercado Pago: nenhum pagamento aprovado.' : 'Conferido no Mercado Pago: pagamento encontrado e aplicado.');
             break;
 
         default:

@@ -192,6 +192,9 @@ function esquema_atualizar(PDO $pdo): void
         if (!$pdo->query("SHOW COLUMNS FROM pagamentos LIKE 'taxa_mp'")->fetch()) {
             $pdo->exec("ALTER TABLE pagamentos ADD COLUMN taxa_mp DECIMAL(8,2) NULL AFTER valor");
         }
+        if (!$pdo->query("SHOW COLUMNS FROM inscricoes LIKE 'pagamento_forma'")->fetch()) {
+            $pdo->exec("ALTER TABLE inscricoes ADD COLUMN pagamento_forma VARCHAR(20) NULL AFTER pagamento_mp_id");
+        }
     } catch (PDOException $e) {
         error_log('Pedal Solidário – atualização do esquema: ' . $e->getMessage());
     }

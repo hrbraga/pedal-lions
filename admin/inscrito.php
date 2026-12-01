@@ -50,7 +50,7 @@ if ($erro_banco): ?>
     $wa    = '55' . so_digitos($i['telefone']);
     $voltar_detalhe = 'inscrito.php?id=' . (int) $i['id'];
 
-    function campo_acao(string $acao, string $rotulo, string $classe, string $confirmacao, array $i, string $voltar): void
+    function campo_acao(string $acao, string $rotulo, string $classe, string $confirmacao, array $i, string $voltar, string $extra = ''): void
     { ?>
         <?php // O texto vira string JavaScript (json_encode) antes do escape HTML: apóstrofo no e-mail não quebra nem injeta código ?>
         <form method="post" action="acao.php" onsubmit="return confirm(<?= e(json_encode($confirmacao, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE)) ?>);">
@@ -58,6 +58,7 @@ if ($erro_banco): ?>
             <input type="hidden" name="id" value="<?= (int) $i['id'] ?>">
             <input type="hidden" name="acao" value="<?= e($acao) ?>">
             <input type="hidden" name="voltar" value="<?= e($voltar) ?>">
+            <?= $extra /* HTML já escapado (pagamento_forma_select) */ ?>
             <button class="adm-btn <?= e($classe) ?>" type="submit"><?= e($rotulo) ?></button>
         </form>
     <?php } ?>
@@ -79,14 +80,15 @@ if ($erro_banco): ?>
 
     <div class="adm-acoes">
         <?php if ($i['status'] !== 'pago'): ?>
-            <?php campo_acao('pago', 'Confirmar pagamento', '', 'Confirmar o pagamento desta inscrição?', $i, $voltar_detalhe); ?>
+            <?php campo_acao('pago', 'Confirmar pagamento', '', 'Confirmar o pagamento desta inscrição?', $i, $voltar_detalhe, pagamento_forma_select()); ?>
         <?php endif; ?>
         <?php if ($i['status'] === 'pago'): /* expirada não tem "Voltar para pendente": só confirmar (com vaga) ou excluir */ ?>
             <?php campo_acao('email_pago', empty($i['email_pago_em']) ? 'Enviar e-mail de confirmação' : 'Reenviar e-mail de confirmação', 'adm-btn--claro',
                 'Enviar o e-mail de confirmação para ' . $i['email'] . '?', $i, $voltar_detalhe); ?>
             <?php campo_acao('pendente', 'Voltar para pendente', 'adm-btn--claro', 'Desfazer a confirmação e voltar para pendente?', $i, $voltar_detalhe); ?>
         <?php endif; ?>
-        <?php if ($tem_pag_mp && in_array($i['status'], ['pendente', 'expirado'], true)): ?>
+        <?php if ($tem_pag_mp && (in_array($i['status'], ['pendente', 'expirado'], true)
+                || ($i['status'] === 'pago' && empty($i['pagamento_mp_id']) && ($i['pagamento_forma'] ?? '') === 'pix_mp'))): ?>
             <?php campo_acao('conferir_mp', 'Conferir no Mercado Pago', 'adm-btn--claro', 'Consultar agora no Mercado Pago se esta inscrição foi paga?', $i, $voltar_detalhe); ?>
         <?php endif; ?>
         <?php if ($i['status'] !== 'cancelado'): ?>
@@ -132,6 +134,18 @@ if ($erro_banco): ?>
                 <dt>Pago em</dt><dd><?= $i['pago_em'] ? e(data_hora_br($i['pago_em'])) : '—' ?></dd>
                 <?php if (!empty($i['pagamento_mp_id'])): ?>
                     <dt>Pagamento</dt><dd><?php $forma = pagamento_forma_texto($pag_online['metodo'] ?? null, $pag_online['parcelas'] ?? null); ?><?= $forma !== '' ? e($forma) . ' · ' : '' ?>Mercado Pago <code><?= e($i['pagamento_mp_id']) ?></code></dd>
+                <?php elseif ($i['status'] === 'pago'): ?>
+                    <dt>Pagamento</dt>
+                    <dd><?= e(PAGAMENTO_FORMAS[$i['pagamento_forma'] ?? ''] ?? 'forma não informada') ?> · confirmado no painel
+                        <form method="post" action="acao.php" class="adm-forma-form">
+                            <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+                            <input type="hidden" name="id" value="<?= (int) $i['id'] ?>">
+                            <input type="hidden" name="acao" value="forma">
+                            <input type="hidden" name="voltar" value="<?= e($voltar_detalhe) ?>">
+                            <?= pagamento_forma_select($i['pagamento_forma'] ?? null) ?>
+                            <button class="adm-btn adm-btn--claro adm-btn--mini" type="submit">Salvar forma</button>
+                        </form>
+                    </dd>
                 <?php endif; ?>
                 <?php if (!empty($i['expira_em']) && in_array($i['status'], ['pendente', 'expirado'], true)): ?>
                     <dt>Prazo para pagar</dt><dd><?= e(data_hora_br($i['expira_em'])) ?><?= $i['status'] === 'expirado' ? ' (vencido)' : '' ?></dd>

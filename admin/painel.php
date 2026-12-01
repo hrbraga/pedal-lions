@@ -41,7 +41,7 @@ try {
     $pagina_atual  = min($pagina_atual, $total_paginas);
     $offset        = ($pagina_atual - 1) * $por_pagina;
 
-    $st = $pdo->prepare("SELECT id, codigo, nome, cpf, categoria, equipe, camiseta_tamanho, valor_total, status, email_pago_em, pagamento_alerta, criado_em,
+    $st = $pdo->prepare("SELECT id, codigo, nome, cpf, categoria, equipe, camiseta_tamanho, valor_total, status, email_pago_em, pagamento_alerta, pagamento_forma, criado_em,
                                 (SELECT p.metodo FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_metodo,
                                 (SELECT p.parcelas FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_parcelas
                          FROM inscricoes $onde
@@ -234,7 +234,7 @@ require __DIR__ . '/_topo.php';
                     <td><?= e($l['equipe'] ?? '') ?></td>
                     <td><?= e($l['camiseta_tamanho'] ?? '—') ?></td>
                     <td class="num"><?= e(moeda((float) $l['valor_total'])) ?></td>
-                    <td><span class="adm-selo adm-selo--<?= e($l['status']) ?>"><?= e(STATUS_ROTULOS[$l['status']] ?? $l['status']) ?></span><?php $forma = pagamento_forma_situacao((string) $l['status'], $l['pag_metodo'] ?? null, $l['pag_parcelas'] ?? null); ?><?php if ($forma !== ''): ?> <span class="adm-forma"><?= e($forma) ?></span><?php endif; ?><?php if ($l['status'] === 'pago' && empty($l['email_pago_em'])): ?> <span class="adm-selo adm-selo--alerta" title="Abra a inscrição para reenviar">e-mail não enviado</span><?php endif; ?><?php if (!empty($l['pagamento_alerta'])): ?> <span class="adm-selo adm-selo--alerta" title="Abra a inscrição para ver os detalhes"><?= e($l['pagamento_alerta']) ?></span><?php endif; ?></td>
+                    <td><span class="adm-selo adm-selo--<?= e($l['status']) ?>"><?= e(STATUS_ROTULOS[$l['status']] ?? $l['status']) ?></span><?php $forma = pagamento_forma_situacao((string) $l['status'], $l['pag_metodo'] ?? null, $l['pag_parcelas'] ?? null, $l['pagamento_forma'] ?? null); ?><?php if ($forma !== ''): ?> <span class="adm-forma"><?= e($forma) ?></span><?php endif; ?><?php if ($l['status'] === 'pago' && empty($l['email_pago_em'])): ?> <span class="adm-selo adm-selo--alerta" title="Abra a inscrição para reenviar">e-mail não enviado</span><?php endif; ?><?php if (!empty($l['pagamento_alerta'])): ?> <span class="adm-selo adm-selo--alerta" title="Abra a inscrição para ver os detalhes"><?= e($l['pagamento_alerta']) ?></span><?php endif; ?></td>
                     <td><?= e(data_hora_br($l['criado_em'])) ?></td>
                     <td class="acoes">
                         <?php if ($l['status'] === 'pendente'): ?>
@@ -243,6 +243,7 @@ require __DIR__ . '/_topo.php';
                                 <input type="hidden" name="id" value="<?= (int) $l['id'] ?>">
                                 <input type="hidden" name="acao" value="pago">
                                 <input type="hidden" name="voltar" value="<?= e($voltar) ?>">
+                                <?= pagamento_forma_select() ?>
                                 <button class="adm-btn adm-btn--mini" type="submit">Confirmar pagamento</button>
                             </form>
                         <?php endif; ?>

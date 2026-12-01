@@ -68,7 +68,8 @@ while ($i = $st->fetch()) {
         number_format((float) $i['valor_total'], 2, ',', ''),
         STATUS_ROTULOS[$i['status']] ?? $i['status'],
         data_hora_br($i['pago_em']),
-        pagamento_forma_texto($i['pag_metodo'] ?? null, $i['pag_parcelas'] ?? null),
+        $i['status'] === 'pago' ? pagamento_forma_rotulo($i['pag_metodo'] ?? null, $i['pag_parcelas'] ?? null, $i['pagamento_forma'] ?? null)
+            : pagamento_forma_texto($i['pag_metodo'] ?? null, $i['pag_parcelas'] ?? null),
         celula((string) ($i['pagamento_alerta'] ?? '')),
         data_hora_br($i['criado_em']),
     ], ';', '"', '');

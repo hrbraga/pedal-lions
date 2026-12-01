@@ -96,7 +96,7 @@ code { background: #E8ECF6; padding: .1rem .35rem; border-radius: 4px; font-size
 .adm-tabela tbody tr:hover { background: #F7F9FD; }
 .adm-tabela tfoot th { background: #EEF2FC; }
 .adm-tabela .num { text-align: right; white-space: nowrap; }
-.adm-tabela .acoes form { margin: 0; }
+.adm-tabela .acoes form { margin: 0; display: flex; gap: .3rem; align-items: center; }
 .adm-tabela--compacta th, .adm-tabela--compacta td { padding: .45rem .8rem; }
 
 /* Selos de situação */
@@ -106,6 +106,8 @@ code { background: #E8ECF6; padding: .1rem .35rem; border-radius: 4px; font-size
 .adm-selo--cancelado { background: #F6DAD7; color: var(--erro); }
 .adm-selo--expirado { background: #E4E7EE; color: var(--suave); }
 .adm-forma { font-size: .8rem; color: var(--suave); white-space: nowrap; }
+.adm-forma-sel { font-size: .82rem; padding: .2rem .35rem; max-width: 11rem; }
+.adm-forma-form { display: inline-flex; gap: .4rem; align-items: center; margin-left: .5rem; flex-wrap: wrap; }
 .adm-selo--alerta { background: #F6DAD7; color: var(--erro); font-size: .75rem; }
 
 /* Filtros */
