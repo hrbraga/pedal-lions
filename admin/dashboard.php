@@ -132,7 +132,6 @@ require __DIR__ . '/_topo.php';
     <?= dash_grafico('camisetas', 'Camisetas por modelo e tamanho', $r['camisetas_modelo']) ?>
     <?= dash_grafico('cidades', 'Cidades', $r['cidades'], 'As 10 com mais inscritos.') ?>
     <?= dash_grafico('equipes', 'Equipes', $r['equipes'], 'As 10 maiores.') ?>
-    <?= dash_grafico('formas', 'Forma de pagamento', $r['formas'], 'Só inscrições pagas. Cortesias: marcadas como cortesia ou com cupom de 100%.') ?>
 </div>
 
 <section class="dash-grafico dash-grafico--largo" data-grafico="por-dia">
@@ -170,6 +169,7 @@ require __DIR__ . '/_topo.php';
         <?= dash_grafico_valor('fin-balanco', 'Entradas x Saídas', ['Entradas' => $b['total_entradas'], 'Saídas' => $b['total_saidas']], 'pagas') ?>
         <?= dash_grafico_valor('fin-entradas', 'Entradas por origem', $b['entradas'], 'pagas') ?>
         <?= dash_grafico_valor('fin-saidas', 'Saídas por categoria', $b['saidas'], 'pagas') ?>
+        <?php if ($r): ?><?= dash_grafico('formas', 'Forma de pagamento', $r['formas'], 'Só inscrições pagas. Cortesias: marcadas como cortesia ou com cupom de 100%.') ?><?php endif; ?>
     </div>
     <p class="adm-nota">Os mesmos números do <a href="financeiro.php">Financeiro</a> (evento inteiro).</p>
 </div>
