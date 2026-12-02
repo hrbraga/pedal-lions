@@ -347,6 +347,7 @@ ul { margin: 0; padding: 0; }
 
 /* Modalidades: lista em linhas, com o valor à direita */
 .modalidades { list-style: none; margin-top: 2rem; border-top: 2px solid var(--azul); }
+.modalidades__seguinte { margin-top: 3rem; }
 .modalidades li {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -370,6 +371,8 @@ ul { margin: 0; padding: 0; }
 /* Premiações */
 .premios { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.5rem 3rem; margin-top: 2rem; }
 .premios h3 { color: var(--ouro); margin-bottom: .25rem; }
+.premios__grupo { color: #fff; font-size: 1.6rem; margin: 2.5rem 0 0; padding-bottom: .4rem; border-bottom: 1px solid rgba(255,255,255,.25); }
+.premios__grupo + .premios { margin-top: 1.25rem; }
 .premios p { margin: 0; color: rgba(255,255,255,.88); }
 .premios .premios__tipo { margin-top: .25rem; font-weight: 600; color: var(--branco); }
 @media (max-width: 700px) { .premios { grid-template-columns: 1fr; gap: 1.75rem; } }

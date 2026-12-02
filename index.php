@@ -80,18 +80,36 @@ $banner = imagem_opcional('banner.png'); // Se existir assets/img/banner.jpg, el
 
 <section class="secao">
     <div class="wrap">
-        <h2>Escolha o seu pedal</h2>
-        <p class="secao__intro">São quatro modalidades, do passeio leve à disputa por classificação. Escolha a que combina com o seu ritmo no momento da inscrição.</p>
-
-        <ul class="modalidades">
-            <?php foreach ($ev['categorias'] as $cat): ?>
-                <li>
-                    <h3><?= e($cat['nome']) ?></h3>
-                    <span class="preco"><?= e(moeda($cat['valor'])) ?></span>
-                    <p><?= e($cat['resumo']) ?></p>
-                </li>
-            <?php endforeach; ?>
-        </ul>
+        <?php
+        $cats_bike    = categorias_da_modalidade($ev['categorias'], 'bike');
+        $cats_corrida = categorias_da_modalidade($ev['categorias'], 'corrida');
+        ?>
+        <?php if ($cats_bike): ?>
+            <h2>Escolha o seu pedal</h2>
+            <p class="secao__intro">Do passeio leve à disputa por classificação. Escolha a categoria que combina com o seu ritmo no momento da inscrição.</p>
+            <ul class="modalidades">
+                <?php foreach ($cats_bike as $cat): ?>
+                    <li>
+                        <h3><?= e($cat['nome']) ?></h3>
+                        <span class="preco"><?= e(moeda($cat['valor'])) ?></span>
+                        <p><?= e($cat['resumo']) ?></p>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+        <?php if ($cats_corrida): ?>
+            <h2<?= $cats_bike ? ' class="modalidades__seguinte"' : '' ?>>Corrida 5 km</h2>
+            <p class="secao__intro">Corrida de rua no mesmo dia, com classificação por faixa etária. Não dá para se inscrever na corrida e no pedal ao mesmo tempo.</p>
+            <ul class="modalidades">
+                <?php foreach ($cats_corrida as $cat): ?>
+                    <li>
+                        <h3><?= e($cat['nome']) ?></h3>
+                        <span class="preco"><?= e(moeda($cat['valor'])) ?></span>
+                        <p><?= e($cat['resumo']) ?></p>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
         <p class="nota-valores">Sobre o valor da inscrição incide taxa de administração de <?= e(taxa_rotulo()) ?>, somada no pagamento. O cupom de desconto vale só para a inscrição. A camiseta é opcional e não tem taxa nem desconto.</p>
     </div>
 </section>
@@ -101,17 +119,29 @@ $banner = imagem_opcional('banner.png'); // Se existir assets/img/banner.jpg, el
         <h2>Premiação</h2>
         <p class="secao__intro">Quem cruzar a chegada entre os primeiros sobe ao pódio.</p>
 
-        <div class="premios">
-            <?php foreach ($ev['premiacoes'] as $p): ?>
-                <div>
-                    <h3><?= e($p['titulo']) ?></h3>
-                    <p><?= e($p['regra']) ?></p>
-                    <?php if (!empty($p['premio'])): ?>
-                        <p class="premios__tipo"><?= e($p['premio']) ?></p>
-                    <?php endif; ?>
-                </div>
-            <?php endforeach; ?>
-        </div>
+        <?php
+        // Separadas por modalidade; o título do grupo só aparece quando há premiações das duas
+        $premios_por_mod = [];
+        foreach ($ev['premiacoes'] as $p) {
+            $premios_por_mod[modalidade_de($p)][] = $p;
+        }
+        $rotulos_premio = ['bike' => 'Pedal', 'corrida' => 'Corrida'];
+        ?>
+        <?php foreach ($rotulos_premio as $mod_p => $rot_p): ?>
+            <?php if (empty($premios_por_mod[$mod_p])) continue; ?>
+            <?php if (count($premios_por_mod) > 1): ?><h3 class="premios__grupo"><?= e($rot_p) ?></h3><?php endif; ?>
+            <div class="premios">
+                <?php foreach ($premios_por_mod[$mod_p] as $p): ?>
+                    <div>
+                        <h3><?= e($p['titulo']) ?></h3>
+                        <p><?= e($p['regra']) ?></p>
+                        <?php if (!empty($p['premio'])): ?>
+                            <p class="premios__tipo"><?= e($p['premio']) ?></p>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endforeach; ?>
     </div>
 </section>
 
