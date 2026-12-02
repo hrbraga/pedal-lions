@@ -76,24 +76,28 @@ return [
             'nome'   => 'Rachão',
             'valor'  => 70.00,
             'resumo' => 'Categoria competitiva, com premiação até o 5º colocado geral.',
+            'modalidade' => 'bike',
         ],
         [
             'slug'   => 'hard',
             'nome'   => 'Hard',
             'valor'  => 60.00,
             'resumo' => 'Percurso mais longo e exigente, para quem já pedala com frequência.',
+            'modalidade' => 'bike',
         ],
         [
             'slug'   => 'light',
             'nome'   => 'Light',
             'valor'  => 60.00,
             'resumo' => 'Percurso mais curto e tranquilo, para pedalar em ritmo leve.',
+            'modalidade' => 'bike',
         ],
         [
             'slug'   => 'ebike-hard',
             'nome'   => 'E-bike Hard',
             'valor'  => 60.00, // A confirmar: valor da categoria E-bike
             'resumo' => 'Bicicletas elétricas no percurso Hard.',
+            'modalidade' => 'bike',
         ],
     ],
 
@@ -103,21 +107,25 @@ return [
             'titulo' => 'Rachão',
             'regra'  => '1º ao 5º lugar geral, masculino e feminino',
             'premio' => 'Troféu do 1º ao 5º; em dinheiro, no masculino e no feminino: 1º R$ 250,00, 2º R$ 150,00 e 3º R$ 100,00',
+            'modalidade' => 'bike',
         ],
         [
             'titulo' => 'Hard e Light',
             'regra'  => '1º ao 5º lugar geral, masculino e feminino',
             'premio' => 'Troféu',
+            'modalidade' => 'bike',
         ],
         [
             'titulo' => 'E-bikes Hard',
             'regra'  => '1º ao 3º lugar geral, masculino e feminino',
             'premio' => 'Troféu',
+            'modalidade' => 'bike',
         ],
         [
             'titulo' => 'Maiores equipes',
             'regra'  => '1º ao 3º lugar',
             'premio' => 'Troféu',
+            'modalidade' => 'bike',
         ],
     ],
 

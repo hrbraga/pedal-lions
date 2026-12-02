@@ -141,7 +141,7 @@ function itens_de(array $entrada, string $secao, array $campos): array
         $vazio = true;
         foreach ($campos as $c) {
             $limpo[$c] = campo($item, $c);
-            if ($c !== 'slug' && $limpo[$c] !== '') {
+            if ($c !== 'slug' && $c !== 'modalidade' && $limpo[$c] !== '') {
                 $vazio = false;
             }
         }
@@ -200,10 +200,12 @@ function evento_para_formulario(array $ev): array
             'tamanhos' => array_values($ev['camiseta']['tamanhos'] ?? []),
         ],
         'categorias' => array_map(function ($c) use ($dinheiro) {
-            return ['slug' => $c['slug'], 'nome' => $c['nome'], 'valor' => $dinheiro($c['valor']), 'resumo' => $c['resumo'] ?? ''];
+            return ['slug' => $c['slug'], 'nome' => $c['nome'], 'valor' => $dinheiro($c['valor']), 'resumo' => $c['resumo'] ?? '',
+                    'modalidade' => modalidade_de($c)];
         }, $ev['categorias'] ?? []),
         'premiacoes' => array_map(function ($p) {
-            return ['titulo' => $p['titulo'] ?? '', 'regra' => $p['regra'] ?? '', 'premio' => $p['premio'] ?? ''];
+            return ['titulo' => $p['titulo'] ?? '', 'regra' => $p['regra'] ?? '', 'premio' => $p['premio'] ?? '',
+                    'modalidade' => modalidade_de($p)];
         }, $ev['premiacoes'] ?? []),
         'rotas' => array_map(function ($r) {
             $m = $r['mapa'] ?? strava_extrair((string) ($r['mapa_embed'] ?? '')) ?? strava_extrair((string) ($r['mapa_url'] ?? ''));
@@ -385,7 +387,16 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
     $usados = $existentes;
     $atribuidos = [];
     $dados['categorias'] = [];
-    foreach (itens_de($entrada, 'categorias', ['slug', 'nome', 'valor', 'resumo']) as $n => $cat) {
+    // Modalidade: vazia (formulário antigo) = bike; valor fora da lista = erro
+    $modalidade = function (array $item, string $caminho) use (&$erros): string {
+        $m = $item['modalidade'] === '' ? 'bike' : $item['modalidade'];
+        if (!isset(MODALIDADES[$m])) {
+            $erros[$caminho] = 'Escolha a modalidade.';
+            return 'bike';
+        }
+        return $m;
+    };
+    foreach (itens_de($entrada, 'categorias', ['slug', 'nome', 'valor', 'resumo', 'modalidade']) as $n => $cat) {
         $p = "categorias.$n";
         if (in_array($cat['slug'], $existentes, true) && !in_array($cat['slug'], $atribuidos, true)) {
             $slug = $cat['slug'];
@@ -404,6 +415,7 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
             'nome'   => $nome,
             'valor'  => (float) $valor,
             'resumo' => $texto($cat, 'resumo', "$p.resumo", 300, false, 'o resumo'),
+            'modalidade' => $modalidade($cat, "$p.modalidade"),
         ];
     }
     if (!$dados['categorias']) {
@@ -423,11 +435,12 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
 
     // Premiações
     $dados['premiacoes'] = [];
-    foreach (itens_de($entrada, 'premiacoes', ['titulo', 'regra', 'premio']) as $n => $it) {
+    foreach (itens_de($entrada, 'premiacoes', ['titulo', 'regra', 'premio', 'modalidade']) as $n => $it) {
         $dados['premiacoes'][] = [
             'titulo' => $texto($it, 'titulo', "premiacoes.$n.titulo", 120, true, 'o título'),
             'regra'  => $texto($it, 'regra', "premiacoes.$n.regra", 300, false, 'a regra'),
             'premio' => $texto($it, 'premio', "premiacoes.$n.premio", 300, false, 'o prêmio'),
+            'modalidade' => $modalidade($it, "premiacoes.$n.modalidade"),
         ];
     }
 

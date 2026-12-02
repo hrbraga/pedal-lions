@@ -130,6 +130,35 @@ function camiseta_aberta(): bool
     return $prazo !== '' && date('Y-m-d') <= $prazo;
 }
 
+/** Modalidades do evento. Categoria ou premiação sem modalidade (ou com valor desconhecido) é bike. */
+const MODALIDADES = ['bike' => 'Bike', 'corrida' => 'Corrida'];
+
+/** Modalidade de uma categoria ou premiação. */
+function modalidade_de(array $item): string
+{
+    return ($item['modalidade'] ?? '') === 'corrida' ? 'corrida' : 'bike';
+}
+
+/** Categorias de uma modalidade (lista reindexada). */
+function categorias_da_modalidade(array $categorias, string $mod): array
+{
+    return array_values(array_filter($categorias, function ($c) use ($mod) {
+        return modalidade_de($c) === $mod;
+    }));
+}
+
+/** Slugs das categorias de corrida. */
+function slugs_corrida(array $categorias): array
+{
+    return array_column(categorias_da_modalidade($categorias, 'corrida'), 'slug');
+}
+
+/** Modalidade de uma inscrição pela categoria; categoria que não existe mais conta como bike. */
+function modalidade_da_categoria(string $slug, ?array $categorias = null): string
+{
+    return in_array($slug, slugs_corrida($categorias ?? (evento()['categorias'] ?? [])), true) ? 'corrida' : 'bike';
+}
+
 /** Busca uma categoria pelo identificador (slug). */
 function categoria_por_slug(string $slug): ?array
 {

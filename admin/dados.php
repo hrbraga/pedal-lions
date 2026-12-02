@@ -224,6 +224,23 @@ function adm_campo(array $f, array $erros, string $caminho, string $rotulo, stri
     return $html . '</label>';
 }
 
+/** Lista de escolha com rótulo e erro, no mesmo formato de adm_campo. $opcoes: valor => rótulo (o 1º é o padrão). */
+function adm_select(array $f, array $erros, string $caminho, string $rotulo, array $opcoes): string
+{
+    $erro  = $erros[$caminho] ?? '';
+    $atual = valor_de($f, $caminho);
+    $html  = '<label class="adm-campo' . ($erro !== '' ? ' adm-campo--erro' : '') . '"><span>' . e($rotulo) . '</span>'
+        . '<select name="' . e(nome_de($caminho)) . '"' . ($erro !== '' ? ' aria-invalid="true"' : '') . '>';
+    foreach ($opcoes as $valor => $texto) {
+        $html .= '<option value="' . e((string) $valor) . '"' . ((string) $valor === $atual ? ' selected' : '') . '>' . e($texto) . '</option>';
+    }
+    $html .= '</select>';
+    if ($erro !== '') {
+        $html .= '<small class="adm-campo__erro">' . e($erro) . '</small>';
+    }
+    return $html . '</label>';
+}
+
 /** Botões subir/descer/remover de um item de lista. */
 function botoes_item(bool $pode_remover = true): string
 {
@@ -248,12 +265,14 @@ function item_categoria(array $f, array $erros, string $i, array $inscritos): st
 {
     $slug = valor_de($f, "categorias.$i.slug");
     $n = $slug !== '' ? ($inscritos[$slug] ?? 0) : 0;
-    $nota = $n > 0 ? '<p class="adm-nota">' . $n . ' inscrito' . ($n > 1 ? 's' : '') . ' – não pode ser excluída.</p>' : '';
+    $nota = $n > 0 ? '<p class="adm-nota">' . $n . ' inscrito' . ($n > 1 ? 's' : '') . ' – não pode ser excluída.'
+        . ' Mudar a modalidade leva esses inscritos para as vagas e listas da outra modalidade.</p>' : '';
     return '<fieldset class="adm-item" data-item>' . botoes_item($n === 0) . $nota
         . '<input type="hidden" name="' . e(nome_de("categorias.$i.slug")) . '" value="' . e($slug) . '">'
         . '<div class="adm-grade">'
         . adm_campo($f, $erros, "categorias.$i.nome", 'Nome', 'text', 'maxlength="60"')
         . adm_campo($f, $erros, "categorias.$i.valor", 'Valor (R$)', 'text', 'inputmode="decimal" placeholder="60,00"')
+        . adm_select($f, $erros, "categorias.$i.modalidade", 'Modalidade', MODALIDADES)
         . '</div>'
         . adm_campo($f, $erros, "categorias.$i.resumo", 'Resumo', 'text', 'maxlength="300"')
         . '</fieldset>';
@@ -262,7 +281,10 @@ function item_categoria(array $f, array $erros, string $i, array $inscritos): st
 function item_premiacao(array $f, array $erros, string $i): string
 {
     return '<fieldset class="adm-item" data-item>' . botoes_item()
+        . '<div class="adm-grade">'
         . adm_campo($f, $erros, "premiacoes.$i.titulo", 'Título', 'text', 'maxlength="120"')
+        . adm_select($f, $erros, "premiacoes.$i.modalidade", 'Modalidade', MODALIDADES)
+        . '</div>'
         . adm_campo($f, $erros, "premiacoes.$i.regra", 'Regra', 'text', 'maxlength="300"')
         . adm_campo($f, $erros, "premiacoes.$i.premio", 'Prêmio', 'text', 'maxlength="300"')
         . '</fieldset>';

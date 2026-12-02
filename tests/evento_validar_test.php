@@ -311,5 +311,23 @@ $fechado = $atual;
 $fechado['inscricoes_abertas'] = false;
 confere('inscrições fechadas = checkbox desmarcado', isset(evento_para_formulario($fechado)['inscricoes']['abertas']), false);
 
+
+// Modalidade (bike/corrida) nas categorias e premiações
+$e = $valida;
+$e['categorias'][] = ['slug' => '', 'nome' => 'Corrida 5km', 'valor' => '50,00', 'resumo' => '', 'modalidade' => 'corrida'];
+$r = $v($e);
+confere('categoria de corrida salva', end($r['dados']['categorias'])['modalidade'], 'corrida');
+confere('categoria sem modalidade enviada = bike', $r['dados']['categorias'][0]['modalidade'], 'bike');
+confere('modalidade inválida na categoria', $erros('categorias.0.modalidade', 'hack')['categorias.0.modalidade'] ?? null, 'Escolha a modalidade.');
+confere('modalidade inválida na premiação', $erros('premiacoes.0.modalidade', 'hack')['premiacoes.0.modalidade'] ?? null, 'Escolha a modalidade.');
+$e = $valida;
+$e['premiacoes'][0]['modalidade'] = 'corrida';
+confere('premiação de corrida salva', $v($e)['dados']['premiacoes'][0]['modalidade'], 'corrida');
+$e = $valida;
+$e['categorias'][] = ['slug' => '', 'nome' => '', 'valor' => '', 'resumo' => '', 'modalidade' => 'bike'];
+confere('item novo vazio com modalidade é ignorado', $v($e)['erros'], []);
+confere('formulário: categoria antiga vem como bike', evento_para_formulario($atual)['categorias'][0]['modalidade'], 'bike');
+confere('formulário: premiação antiga vem como bike', evento_para_formulario($atual)['premiacoes'][0]['modalidade'], 'bike');
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\ntodos passaram\n";
 exit($falhas ? 1 : 0);
