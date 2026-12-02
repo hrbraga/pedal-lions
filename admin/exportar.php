@@ -5,6 +5,7 @@
 require __DIR__ . '/_bootstrap.php';
 require __DIR__ . '/_filtros.php';
 require_once __DIR__ . '/../includes/pagamento.php';
+require_once __DIR__ . '/../includes/corrida.php';
 admin_exigir('exportar');
 
 [$onde, $params] = montar_filtros($_GET);
@@ -36,13 +37,15 @@ header('Content-Disposition: attachment; filename="' . $arquivo . '"');
 $saida = fopen('php://output', 'w');
 fwrite($saida, "\xEF\xBB\xBF"); // BOM para o Excel reconhecer acentos
 
-$cabecalho = ['Código', 'Nome', 'CPF', 'Nascimento', 'Sexo', 'E-mail', 'WhatsApp', 'Cidade', 'UF', 'Categoria', 'Equipe',
+$cabecalho = ['Código', 'Nome', 'CPF', 'Nascimento', 'Sexo', 'E-mail', 'WhatsApp', 'Cidade', 'UF', 'Categoria', 'Modalidade', 'Faixa corrida', 'Equipe',
               'Modelo da camiseta', 'Camiseta', 'Contato de emergência', 'Telefone de emergência', 'Saúde',
               'Valor inscrição', 'Taxa de administração', 'Cupom', 'Desconto', 'Valor camiseta', 'Valor total', 'Situação', 'Pago em', 'Forma de pagamento', 'Alerta', 'Inscrito em'];
 fputcsv($saida, $cabecalho, ';', '"', '');
 
 while ($i = $st->fetch()) {
     $cat = categoria_por_slug($i['categoria']);
+    $mod = modalidade_da_categoria($i['categoria']);
+    $faixa = $mod === 'corrida' ? CORRIDA_FAIXAS[corrida_faixa(idade_na_data($i['nascimento'], (string) evento()['data_iso']))][0] : '';
     fputcsv($saida, [
         '="' . $i['codigo'] . '"', // força texto (códigos como 12E4567890 virariam notação científica)
         celula($i['nome']),
@@ -54,6 +57,8 @@ while ($i = $st->fetch()) {
         celula($i['cidade']),
         $i['uf'],
         $cat['nome'] ?? $i['categoria'],
+        MODALIDADES[$mod],
+        $faixa,
         celula($i['equipe']),
         $i['camiseta_tamanho'] ? camiseta_modelo_nome($i['camiseta_modelo'] ?? null) : '',
         $i['camiseta_tamanho'] ?? '',

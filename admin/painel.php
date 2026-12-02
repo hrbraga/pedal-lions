@@ -206,6 +206,7 @@ require __DIR__ . '/_topo.php';
         <?php if ($filtros_qs !== ''): ?><a class="adm-btn adm-btn--claro" href="painel.php">Limpar</a><?php endif; ?>
         <?php if (admin_pode('exportar')): ?>
             <a class="adm-btn adm-btn--claro" href="exportar.php<?= $filtros_qs !== '' ? '?' . e($filtros_qs) : '' ?>">Exportar CSV</a>
+            <a class="adm-btn adm-btn--claro" href="exportar_corrida.php" title="Inscrições pagas da corrida, por faixa etária e sexo">Lista da corrida (PDF)</a>
         <?php endif; ?>
     </div>
 </form>
