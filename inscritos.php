@@ -17,7 +17,7 @@ $grupos = [];
 $falha = false;
 if ($liberada) {
     try {
-        $grupos = lista_grupos(evento()['categorias'] ?? [], lista_inscritos_pagos(db()));
+        $grupos = lista_grupos(evento()['categorias'] ?? [], lista_inscritos_pagos(db()), (string) evento()['data_iso']);
     } catch (Throwable $e) {
         error_log('Pedal Solidário – lista de inscritos: ' . $e->getMessage());
         $falha = true;
