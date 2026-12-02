@@ -37,7 +37,7 @@ try {
         $faixas = corrida_contagem(dash_filtrar($todas, $categorias, 'corrida'), (string) $ev['data_iso']);
     }
     if ($mod === 'geral' && admin_pode('financeiro')) {
-        $b = fin_balancete(fin_lancamentos($pdo), fin_automaticos(fin_inscricoes_com_pagamento($pdo)), '', '');
+        $b = fin_balancete(fin_lancamentos($pdo), fin_automaticos(fin_inscricoes_com_pagamento($pdo), slugs_corrida(evento()['categorias'] ?? [])), '', '');
     }
 } catch (Throwable $e) {
     error_log('Pedal Solidário – dashboard: ' . $e->getMessage());

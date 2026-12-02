@@ -61,7 +61,7 @@ $insc = [
 ];
 $auto = fin_automaticos($insc);
 confere('automáticos por dia e origem', $auto, [
-    ['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Inscrições', 'valor' => 12000, 'qtd' => 2],
+    ['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Inscrições bike', 'valor' => 12000, 'qtd' => 2],
     ['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Camisetas', 'valor' => 13000, 'qtd' => 1],
     ['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Taxa de administração', 'valor' => 1300, 'qtd' => 2],
     ['data' => '2026-12-05', 'tipo' => 'saida', 'rotulo' => 'Repasse da taxa de administração', 'valor' => 1300, 'qtd' => 2],
@@ -91,7 +91,7 @@ $man = [
 ];
 $b = fin_balancete($man, $auto, '', '');
 confere('balancete: entradas por rótulo', $b['entradas'], [
-    'Patrocínios' => 50000, 'Inscrições' => 12000, 'Camisetas' => 13000,
+    'Patrocínios' => 50000, 'Inscrições bike' => 12000, 'Camisetas' => 13000,
     'Inscrições canceladas (sem reembolso)' => 21000, 'Taxa de administração' => 1900,
 ]);
 confere('balancete: saídas por rótulo', $b['saidas'], ['Troféus e medalhas' => 30000, 'Repasse da taxa de administração' => 1900]);
@@ -116,13 +116,25 @@ $c = fin_balancete([
 confere('centavos exatos: 0,10 + 0,20', $c['total_entradas'], 30);
 
 // Categoria manual com o nome de um automático: os dois valores somam (nada some dos totais) e o nome é recusado no cadastro
-$mesmo = fin_balancete([['id' => 9, 'data' => '2026-12-05', 'tipo' => 'entrada', 'categoria' => 'Inscrições', 'descricao' => 'dinheiro no dia', 'valor' => 5000, 'criado_por' => 'x']],
-    [['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Inscrições', 'valor' => 6000, 'qtd' => 1]], '', '');
-confere('mesmo nome: entradas somadas', $mesmo['entradas'], ['Inscrições' => 11000]);
+$mesmo = fin_balancete([['id' => 9, 'data' => '2026-12-05', 'tipo' => 'entrada', 'categoria' => 'Inscrições bike', 'descricao' => 'dinheiro no dia', 'valor' => 5000, 'criado_por' => 'x']],
+    [['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Inscrições bike', 'valor' => 6000, 'qtd' => 1]], '', '');
+confere('mesmo nome: entradas somadas', $mesmo['entradas'], ['Inscrições bike' => 11000]);
 confere('mesmo nome: total igual ao saldo da última linha', [$mesmo['total_entradas'], $mesmo['saldo_final']], [11000, end($mesmo['linhas'])['saldo']]);
 confere('nome reservado: Inscrições', fin_nome_reservado(' inscrições '), true);
 confere('nome reservado: Repasse', fin_nome_reservado('Repasse da taxa de administração'), true);
 confere('nome livre', fin_nome_reservado('Inscrições em dinheiro'), false);
+
+
+// Inscrições separadas por modalidade (categoria de corrida → "Inscrições corrida")
+$mod = fin_automaticos([
+    ['status' => 'pago', 'pago_em' => '2026-12-07 10:00:00', 'categoria' => 'light', 'valor_inscricao' => '60.00', 'valor_desconto' => '0', 'valor_taxa' => '0', 'valor_camiseta' => '0'],
+    ['status' => 'pago', 'pago_em' => '2026-12-07 11:00:00', 'categoria' => 'corrida-5km', 'valor_inscricao' => '50.00', 'valor_desconto' => '5.00', 'valor_taxa' => '0', 'valor_camiseta' => '0'],
+    ['status' => 'pago', 'pago_em' => '2026-12-07 12:00:00', 'categoria' => 'corrida-5km', 'valor_inscricao' => '50.00', 'valor_desconto' => '0', 'valor_taxa' => '0', 'valor_camiseta' => '0'],
+], ['corrida-5km']);
+confere('inscrições bike e corrida separadas', array_map(function ($l) { return [$l['rotulo'], $l['valor'], $l['qtd']]; }, $mod),
+    [['Inscrições bike', 6000, 1], ['Inscrições corrida', 9500, 2]]);
+confere('nome reservado: Inscrições corrida', fin_nome_reservado('Inscrições corrida'), true);
+confere('nome reservado: Inscrições bike', fin_nome_reservado('inscrições bike'), true);
 
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";
 exit($falhas ? 1 : 0);

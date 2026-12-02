@@ -166,7 +166,7 @@ if ($pdo) {
     try {
         $categorias = fin_categorias($pdo);
         $manuais = fin_lancamentos($pdo);
-        $b = fin_balancete($manuais, fin_automaticos(fin_inscricoes_com_pagamento($pdo)), $de, $ate);
+        $b = fin_balancete($manuais, fin_automaticos(fin_inscricoes_com_pagamento($pdo), slugs_corrida(evento()['categorias'] ?? [])), $de, $ate);
 
         // Editar: carrega o lançamento no formulário
         $editar = (int) ($_GET['editar'] ?? 0);

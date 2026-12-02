@@ -10,7 +10,8 @@ const FIN_VALOR_MAX = 999999999; // R$ 9.999.999,99
 
 /** Rótulos dos valores automáticos (vindos das inscrições), na ordem em que aparecem no balancete. */
 const FIN_AUTO = [
-    'Inscrições'                            => 'entrada',
+    'Inscrições bike'                       => 'entrada',
+    'Inscrições corrida'                    => 'entrada',
     'Camisetas'                             => 'entrada',
     'Inscrições canceladas (sem reembolso)' => 'entrada',
     'Taxa de administração'                 => 'entrada',
@@ -111,11 +112,12 @@ function fin_validar_lancamento(array $e, array $categorias): array
 
 /**
  * Valores automáticos das inscrições, agrupados por dia de pagamento e origem.
- * $inscricoes: linhas com status, pago_em, valor_inscricao, valor_desconto, valor_taxa, valor_camiseta e
+ * $inscricoes: linhas com status, categoria, pago_em, valor_inscricao, valor_desconto, valor_taxa, valor_camiseta e
  * tarifa_mp (tarifa cobrada pelo Mercado Pago nos pagamentos aprovados; null se não houver).
+ * $slugs_corrida: categorias de corrida (a inscrição paga delas soma em "Inscrições corrida"; o resto, em "Inscrições bike").
  * Devolve linhas ['data', 'tipo', 'rotulo', 'valor' (centavos), 'qtd'], por data e na ordem de FIN_AUTO.
  */
-function fin_automaticos(array $inscricoes): array
+function fin_automaticos(array $inscricoes, array $slugs_corrida = []): array
 {
     $dias = [];
     $somar = function (string $data, string $rotulo, int $valor) use (&$dias) {
@@ -134,7 +136,7 @@ function fin_automaticos(array $inscricoes): array
         $camiseta = fin_de_decimal($i['valor_camiseta'] ?? 0);
         $taxa = fin_de_decimal($i['valor_taxa'] ?? 0);
         if ($i['status'] === 'pago') {
-            $somar($data, 'Inscrições', $inscricao);
+            $somar($data, in_array($i['categoria'] ?? '', $slugs_corrida, true) ? 'Inscrições corrida' : 'Inscrições bike', $inscricao);
             $somar($data, 'Camisetas', $camiseta);
         } else {
             $somar($data, 'Inscrições canceladas (sem reembolso)', $inscricao + $camiseta);
@@ -238,7 +240,8 @@ function fin_balancete(array $manuais, array $automaticos, string $de, string $a
 function fin_nome_reservado(string $nome): bool
 {
     $n = mb_strtolower(trim($nome));
-    foreach (array_keys(FIN_AUTO) as $rotulo) {
+    // "Inscrições" era o rótulo único antes da corrida: continua reservado para não confundir com os automáticos
+    foreach (array_merge(array_keys(FIN_AUTO), ['Inscrições']) as $rotulo) {
         if (mb_strtolower($rotulo) === $n) {
             return true;
         }
@@ -289,7 +292,7 @@ function fin_lancamentos(PDO $pdo): array
 function fin_inscricoes_com_pagamento(PDO $pdo): array
 {
     // Tarifa só dos pagamentos que seguem aprovados (no reembolso o Mercado Pago devolve a tarifa)
-    return $pdo->query("SELECT i.codigo, i.status, i.pago_em, i.valor_inscricao, i.valor_desconto, i.valor_taxa, i.valor_camiseta,
+    return $pdo->query("SELECT i.codigo, i.status, i.categoria, i.pago_em, i.valor_inscricao, i.valor_desconto, i.valor_taxa, i.valor_camiseta,
                                (SELECT SUM(p.taxa_mp) FROM pagamentos p WHERE p.inscricao_id = i.id AND p.status = 'approved') AS tarifa_mp
                         FROM inscricoes i WHERE i.pago_em IS NOT NULL")->fetchAll();
 }
