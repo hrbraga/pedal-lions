@@ -228,6 +228,10 @@ code { background: #E8ECF6; padding: .1rem .35rem; border-radius: 4px; font-size
 
 /* Dashboard — gráficos em HTML/CSS (azul = pagas, laranja = pendentes; paleta validada) */
 .dash-secao { margin-top: 1.5rem; }
+.dash-abas { display: flex; gap: .4rem; flex-wrap: wrap; margin: .5rem 0 1rem; }
+.dash-abas a { padding: .45rem 1rem; border: 1px solid var(--linha); border-radius: 999px; text-decoration: none; color: var(--azul); font-weight: 600; background: #fff; }
+.dash-abas a:hover { background: #EEF2FC; }
+.dash-abas a[aria-current="page"] { background: var(--azul); border-color: var(--azul); color: #fff; }
 .dash-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 @media (max-width: 900px) { .dash-grade { grid-template-columns: 1fr; } }
 .dash-grafico { background: #fff; border-radius: var(--raio); padding: 1rem 1.2rem; }

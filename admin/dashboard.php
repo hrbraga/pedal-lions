@@ -10,14 +10,33 @@ require_once __DIR__ . '/../includes/financeiro.php';
 admin_exigir('dashboard');
 
 $ev = evento();
+$abas = ['geral' => 'Geral'] + MODALIDADES;
+$mod = isset($abas[$_GET['mod'] ?? '']) ? (string) $_GET['mod'] : 'geral';
+$categorias = $ev['categorias'] ?? [];
+$vagas_mod = vagas_por_modalidade($ev);
 $r = null;
 $b = null;
+$faixas = null;
+$vagas_geral = []; // aba Geral: vagas de cada modalidade ['bike' => ['limite' => n, 'restantes' => n|null], ...]
 $erro = '';
 try {
     $pdo = db();
-    $r = dash_resumo(dash_inscricoes($pdo), $ev['categorias'] ?? [], camiseta_modelos($ev['camiseta'] ?? []),
-        $ev['camiseta']['tamanhos'] ?? [], (string) $ev['data_iso'], (int) ($ev['inscricoes_vagas'] ?? 0));
-    if (admin_pode('financeiro')) {
+    $todas = dash_inscricoes($pdo);
+    $resumo = function (string $m) use ($todas, $categorias, $ev, $vagas_mod) {
+        return dash_resumo(dash_filtrar($todas, $categorias, $m),
+            $m === 'geral' ? $categorias : categorias_da_modalidade($categorias, $m),
+            camiseta_modelos($ev['camiseta'] ?? []), $ev['camiseta']['tamanhos'] ?? [], (string) $ev['data_iso'],
+            $m === 'geral' ? 0 : $vagas_mod[$m]);
+    };
+    $r = $resumo($mod);
+    if ($mod === 'geral') {
+        foreach (MODALIDADES as $m => $_) {
+            $vagas_geral[$m] = ['limite' => $vagas_mod[$m], 'restantes' => $resumo($m)['vagas_restantes']];
+        }
+    } elseif ($mod === 'corrida') {
+        $faixas = corrida_contagem(dash_filtrar($todas, $categorias, 'corrida'), (string) $ev['data_iso']);
+    }
+    if ($mod === 'geral' && admin_pode('financeiro')) {
         $b = fin_balancete(fin_lancamentos($pdo), fin_automaticos(fin_inscricoes_com_pagamento($pdo)), '', '');
     }
 } catch (Throwable $e) {
@@ -105,20 +124,35 @@ require __DIR__ . '/_topo.php';
 
 <h1>Dashboard</h1>
 
+<nav class="dash-abas" aria-label="Modalidade">
+    <?php foreach ($abas as $m => $rot): ?>
+        <a href="dashboard.php<?= $m === 'geral' ? '' : '?mod=' . e($m) ?>"<?= $m === $mod ? ' aria-current="page"' : '' ?>><?= e($rot) ?></a>
+    <?php endforeach; ?>
+</nav>
+
 <?php if ($erro): ?>
     <p class="adm-aviso adm-aviso--erro" role="alert"><?= e($erro) ?></p>
 <?php endif; ?>
 
 <?php if ($r): ?>
-<h2 class="dash-secao">Evento</h2>
+<h2 class="dash-secao"><?= $mod === 'geral' ? 'Evento' : e($abas[$mod]) ?></h2>
 <section class="adm-cards adm-cards--neutro" aria-label="Destaques do evento">
     <div class="adm-card"><span>Inscrições</span><strong data-dash="total" data-valor="<?= $r['total'] ?>"><?= dash_n($r['total']) ?></strong>
         <small><span data-dash="pagas" data-valor="<?= $r['pagas'] ?>"><?= dash_n($r['pagas']) ?></span> pagas ·
             <span data-dash="pendentes" data-valor="<?= $r['pendentes'] ?>"><?= dash_n($r['pendentes']) ?></span> pendentes</small></div>
+    <?php if ($mod === 'geral'): ?>
+    <div class="adm-card"><span>Vagas restantes</span>
+        <?php foreach ($vagas_geral as $m => $v): ?>
+            <small><strong><?= e(MODALIDADES[$m]) ?>:</strong>
+                <?= $v['restantes'] === null ? 'sem limite' : dash_n($v['restantes']) . ' de ' . dash_n($v['limite']) ?></small>
+        <?php endforeach; ?>
+        <small>pagas e pendentes ocupam vaga</small></div>
+    <?php else: ?>
     <div class="adm-card"><span>Vagas restantes</span>
         <?php if ($r['vagas_restantes'] === null): ?><strong>sem limite</strong>
         <?php else: ?><strong data-dash="vagas" data-valor="<?= $r['vagas_restantes'] ?>"><?= dash_n($r['vagas_restantes']) ?></strong>
-            <small>de <?= dash_n((int) $ev['inscricoes_vagas']) ?> (pagas e pendentes ocupam vaga)</small><?php endif; ?></div>
+            <small>de <?= dash_n($vagas_mod[$mod]) ?> (pagas e pendentes ocupam vaga)</small><?php endif; ?></div>
+    <?php endif; ?>
     <div class="adm-card"><span>Camisetas</span><strong data-dash="camisetas" data-valor="<?= $r['camisetas']['pagas'] + $r['camisetas']['pendentes'] ?>"><?= dash_n($r['camisetas']['pagas'] + $r['camisetas']['pendentes']) ?></strong>
         <small><?= dash_n($r['camisetas']['pagas']) ?> pagas · <?= dash_n($r['camisetas']['pendentes']) ?> pendentes</small></div>
     <div class="adm-card"><span>Sem equipe</span><strong data-dash="sem_equipe" data-valor="<?= $r['sem_equipe'] ?>"><?= dash_n($r['sem_equipe']) ?></strong>
@@ -128,7 +162,11 @@ require __DIR__ . '/_topo.php';
 <div class="dash-grade">
     <?= dash_grafico('categorias', 'Por categoria', $r['categorias']) ?>
     <?= dash_grafico('genero', 'Por gênero', $r['genero']) ?>
-    <?= dash_grafico('idade', 'Por idade', $r['idade'], 'Idade no dia do evento.') ?>
+    <?php if ($faixas !== null): ?>
+        <?= dash_grafico('faixas-corrida', 'Faixas da corrida', $faixas, 'Idade no dia da prova; menores de 15 entram na Sub-15 a 25.') ?>
+    <?php else: ?>
+        <?= dash_grafico('idade', 'Por idade', $r['idade'], 'Idade no dia do evento.') ?>
+    <?php endif; ?>
     <?= dash_grafico('camisetas', 'Camisetas por modelo e tamanho', $r['camisetas_modelo']) ?>
     <?= dash_grafico('cidades', 'Cidades', $r['cidades'], 'As 10 com mais inscritos.') ?>
     <?= dash_grafico('equipes', 'Equipes', $r['equipes'], 'As 10 maiores.') ?>

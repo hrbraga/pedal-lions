@@ -174,6 +174,17 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
     ];
 }
 
+/** Inscrições de uma modalidade ('geral' = todas), pela categoria; categoria que não existe mais conta como bike. */
+function dash_filtrar(array $inscricoes, array $categorias, string $mod): array
+{
+    if ($mod === 'geral') {
+        return $inscricoes;
+    }
+    return array_values(array_filter($inscricoes, function ($i) use ($categorias, $mod) {
+        return modalidade_da_categoria((string) ($i['categoria'] ?? ''), $categorias) === $mod;
+    }));
+}
+
 /** Inscrições com os campos que o dashboard usa (nada de CPF, contato ou saúde). */
 function dash_inscricoes(PDO $pdo): array
 {

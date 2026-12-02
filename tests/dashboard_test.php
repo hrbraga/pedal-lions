@@ -96,5 +96,14 @@ $muitas[] = $i('pago', 'light', 'M', '1990-01-01', 'Cidade 5', '', null, null, '
 $c = dash_resumo($muitas, $cats, $modelos, $tamanhos, '2027-03-14', 0)['cidades'];
 confere('top 10 + Outras', [count($c), $c[0]['rotulo'], $c[0]['pagas'], end($c)['rotulo'], end($c)['pagas']], [11, 'Cidade 5', 2, 'Outras', 2]);
 
+
+// Abas Geral / Bike / Corrida: filtra as inscrições pela modalidade da categoria
+$cats_m = [['slug' => 'light', 'nome' => 'Light'], ['slug' => 'corrida-5km', 'nome' => 'Corrida 5km', 'modalidade' => 'corrida']];
+$ins_m = [['categoria' => 'light'], ['categoria' => 'light'], ['categoria' => 'corrida-5km'], ['categoria' => 'sumiu']];
+confere('aba corrida', count(dash_filtrar($ins_m, $cats_m, 'corrida')), 1);
+confere('aba bike (categoria removida conta como bike)', count(dash_filtrar($ins_m, $cats_m, 'bike')), 3);
+confere('aba geral sem filtro', count(dash_filtrar($ins_m, $cats_m, 'geral')), 4);
+confere('filtro reindexa', array_keys(dash_filtrar($ins_m, $cats_m, 'corrida')), [0]);
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";
 exit($falhas ? 1 : 0);
