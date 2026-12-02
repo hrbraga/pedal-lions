@@ -17,7 +17,7 @@ if (!$slugs) {
 
 try {
     $marcas = implode(', ', array_fill(0, count($slugs), '?'));
-    $st = db()->prepare("SELECT codigo, nome, sexo, nascimento, cidade, uf, equipe FROM inscricoes
+    $st = db()->prepare("SELECT nome, sexo, nascimento, cidade, uf, equipe FROM inscricoes
                          WHERE status = 'pago' AND categoria IN ($marcas)");
     $st->execute($slugs);
     $pdf = corrida_pdf($ev, corrida_grupos($st->fetchAll(), (string) $ev['data_iso']), date('d/m/Y H:i'));

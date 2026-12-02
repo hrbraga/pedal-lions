@@ -8,11 +8,10 @@ require_once __DIR__ . '/../lib/fpdf/fpdf.php';
 
 const CORRIDA_PDF_COLUNAS = [ // título => [largura em mm, alinhamento]
     '#'         => [8, 'R'],
-    'Código'    => [24, 'L'],
-    'Nome'      => [62, 'L'],
+    'Nome'      => [76, 'L'],
     'Idade'     => [12, 'C'],
-    'Cidade/UF' => [48, 'L'],
-    'Equipe'    => [36, 'L'],
+    'Cidade/UF' => [54, 'L'],
+    'Equipe'    => [40, 'L'],
 ];
 
 /**
@@ -84,7 +83,7 @@ function corrida_pdf_cabecalho_tabela(FPDF $pdf): void
 }
 
 /**
- * Bytes do PDF. $grupos: saída de corrida_grupos() (10 grupos, pessoas com codigo, nome, idade, cidade, uf, equipe).
+ * Bytes do PDF. $grupos: saída de corrida_grupos() (10 grupos, pessoas com nome, idade, cidade, uf, equipe). Sem o código da inscrição: ele abre a página da inscrição e a lista vai impressa.
  * $gerado_em: texto pronto ("02/12/2026 14:30"). $comprimir = false só para os testes lerem o texto.
  */
 function corrida_pdf(array $ev, array $grupos, string $gerado_em, bool $comprimir = true): string
@@ -160,7 +159,7 @@ function corrida_pdf(array $ev, array $grupos, string $gerado_em, bool $comprimi
         $pdf->grupo_atual = $titulo;
         foreach ($g['pessoas'] as $n => $i) {
             $cidade = trim((string) ($i['cidade'] ?? '')) . (!empty($i['uf']) ? '/' . $i['uf'] : '');
-            $valores = [(string) ($n + 1), (string) ($i['codigo'] ?? ''), (string) $i['nome'], (string) $i['idade'],
+            $valores = [(string) ($n + 1), (string) $i['nome'], (string) $i['idade'],
                         $cidade, (string) ($i['equipe'] ?? '')];
             $fundo = $n % 2 === 1;
             $pdf->SetFillColor(238, 242, 252);

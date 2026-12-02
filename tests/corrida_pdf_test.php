@@ -34,6 +34,7 @@ confere('é um PDF', substr($pdf, 0, 5), '%PDF-');
 confere('título com a faixa', strpos($pdf, pdf_texto('Sub-15 a 25')) !== false, true);
 confere('acento em Windows-1252', strpos($pdf, pdf_texto('Conceição')) !== false && strpos($pdf, "Concei\xE7\xE3o") !== false, true);
 confere('grupo vazio avisa', strpos($pdf, 'Nenhum inscrito') !== false, true);
+confere('sem o código da inscrição (folha impressa)', strpos($pdf, 'ABC1234567') === false && strpos($pdf, pdf_texto('Código')) === false, true);
 confere('título do grupo em maiúsculas', strpos($pdf, pdf_texto('FEMININO · 36–45 \(1\)')) !== false, true); // FPDF escapa os parênteses
 confere('cabeçalho do evento', strpos($pdf, pdf_texto('2º Pedal Solidário – Corrida 5 km')) !== false, true);
 confere('total de pagos', strpos($pdf, 'Inscrições pagas: 4') !== false || strpos($pdf, pdf_texto('Inscrições pagas: 4')) !== false, true);
