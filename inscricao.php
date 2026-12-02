@@ -535,11 +535,11 @@ require __DIR__ . '/includes/header.php';
                         <legend>Confirmações</legend>
                         <label class="aceite">
                             <input type="checkbox" name="aceite_regulamento" required<?= marcado('aceite_regulamento') ?>>
-                            <span>Li e concordo com o <a href="regulamento.php" target="_blank" rel="noopener">regulamento</a> do evento.</span>
+                            <span>Li e concordo com o <a href="regulamento.php" target="_blank" rel="noopener">regulamento</a> da minha modalidade.</span>
                         </label>
                         <label class="aceite">
                             <input type="checkbox" name="aceite_termo" required<?= marcado('aceite_termo') ?>>
-                            <span>Declaro estar apto(a) para a prática de atividade física e assumo os riscos do ciclismo, conforme o termo de responsabilidade do regulamento.</span>
+                            <span>Declaro estar apto(a) para a prática de atividade física e assumo os riscos da atividade, conforme o termo de responsabilidade do regulamento.</span>
                         </label>
                     </fieldset>
 

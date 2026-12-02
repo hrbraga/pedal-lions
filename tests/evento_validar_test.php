@@ -338,5 +338,13 @@ confere('vagas da corrida salvas', $v($e)['dados']['inscricoes_vagas_corrida'], 
 confere('vagas da corrida em branco = sem limite', $v($valida)['dados']['inscricoes_vagas_corrida'], 0);
 confere('formulário traz as vagas da corrida', evento_para_formulario(['inscricoes_vagas_corrida' => 25] + $atual)['inscricoes']['vagas_corrida'], '25');
 
+
+// Regulamentos (texto livre no painel, até 30.000 caracteres)
+confere('regulamento longo demais', $erros('regulamentos.bike', str_repeat('a', 30001))['regulamentos.bike'] ?? null, 'O regulamento passou de 30.000 caracteres.');
+$e = $valida;
+$e['regulamentos'] = ['bike' => "## Teste\n- item", 'corrida' => ''];
+confere('regulamentos salvos', $v($e)['dados']['regulamentos'], ['bike' => "## Teste\n- item", 'corrida' => '']);
+confere('formulário traz os regulamentos', evento_para_formulario(['regulamentos' => ['bike' => 'b', 'corrida' => 'c']] + $atual)['regulamentos'], ['bike' => 'b', 'corrida' => 'c']);
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\ntodos passaram\n";
 exit($falhas ? 1 : 0);

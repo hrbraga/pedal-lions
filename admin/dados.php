@@ -144,7 +144,7 @@ $base      = evento_para_formulario($ev);
 // Ao voltar com erro, mostra o que a pessoa enviou (listas sem os itens em branco, como na validação)
 if ($form !== null) {
     $f = $base;
-    foreach (['geral', 'inscricoes', 'contato', 'camiseta', 'causa'] as $secao) {
+    foreach (['geral', 'inscricoes', 'contato', 'camiseta', 'causa', 'regulamentos'] as $secao) {
         $f[$secao] = is_array($form[$secao] ?? null) ? $form[$secao] : [];
     }
     $f['camiseta']['modelos'] = itens_de(is_array($form['camiseta'] ?? null) ? $form['camiseta'] : [], 'modelos', ['slug', 'nome', 'valor']);
@@ -153,7 +153,7 @@ if ($form !== null) {
         function ($t) { return is_string($t) && trim($t) !== ''; }
     ));
     $listas = [
-        'categorias' => ['slug', 'nome', 'valor', 'resumo'], 'premiacoes' => ['titulo', 'regra', 'premio'],
+        'categorias' => ['slug', 'nome', 'valor', 'resumo', 'modalidade'], 'premiacoes' => ['titulo', 'regra', 'premio', 'modalidade'],
         'rotas' => ['nome', 'distancia', 'altimetria', 'descricao', 'mapa'], 'programacao' => ['hora', 'titulo', 'desc'],
         'faq' => ['p', 'r'], 'patrocinadores' => ['logo', 'nome', 'url'], 'causa_fotos' => ['foto', 'legenda'],
     ];
@@ -178,6 +178,7 @@ function onde_esta_o_erro(string $caminho): array
         'premiacoes' => ['premiacoes', 'Premiações'], 'rotas' => ['rotas', 'Rotas'], 'programacao' => ['programacao', 'Programação'],
         'faq' => ['faq', 'Perguntas frequentes'], 'patrocinadores' => ['patrocinadores', 'Patrocinadores'],
         'causa' => ['causa', 'Valor arrecadado'], 'causa_fotos' => ['causa', 'Valor arrecadado – fotos'],
+        'regulamentos' => ['regulamentos', 'Regulamentos'],
     ];
     $partes = explode('.', $caminho);
     [$ancora, $rotulo] = $secoes[$partes[0]] ?? ['geral', 'Geral'];
@@ -215,7 +216,8 @@ function adm_campo(array $f, array $erros, string $caminho, string $rotulo, stri
     $inv   = $erro !== '' ? ' aria-invalid="true"' : '';
     $html  = '<label class="adm-campo' . ($erro !== '' ? ' adm-campo--erro' : '') . '"><span>' . e($rotulo) . '</span>';
     if ($tipo === 'textarea') {
-        $html .= '<textarea name="' . $nome . '" rows="3"' . $inv . ' ' . $extra . '>' . $valor . '</textarea>';
+        $linhas = strpos($extra, 'rows=') === false ? ' rows="3"' : ''; // $extra pode trazer o próprio rows
+        $html .= '<textarea name="' . $nome . '"' . $linhas . $inv . ' ' . $extra . '>' . $valor . '</textarea>';
     } else {
         $html .= '<input type="' . $tipo . '" name="' . $nome . '" value="' . $valor . '"' . $inv . ' ' . $extra . '>';
     }
@@ -413,7 +415,7 @@ $vazio = [];  // formulário vazio, para os modelos de item novo
 $secoes = [
     'geral' => 'Geral', 'inscricoes' => 'Inscrições', 'contatos' => 'Contatos', 'camiseta' => 'Camiseta',
     'categorias' => 'Categorias', 'premiacoes' => 'Premiações', 'rotas' => 'Rotas', 'programacao' => 'Programação',
-    'faq' => 'Perguntas', 'causa' => 'Valor arrecadado', 'patrocinadores' => 'Patrocinadores', 'historico' => 'Histórico',
+    'faq' => 'Perguntas', 'regulamentos' => 'Regulamentos', 'causa' => 'Valor arrecadado', 'patrocinadores' => 'Patrocinadores', 'historico' => 'Histórico',
 ];
 
 $titulo_admin = 'Dados do Evento';
@@ -562,6 +564,20 @@ require __DIR__ . '/_topo.php';
         <?= lista('faq', 'faq', $f['faq'], function ($i) use ($f, $erros, $vazio) {
             return item_faq($i === '__i__' ? $vazio : $f, $erros, $i);
         }, 'Adicionar pergunta') ?>
+    </section>
+
+    <section id="regulamentos" class="adm-secao">
+        <h2>Regulamentos</h2>
+        <p class="adm-nota">Aparecem na página Regulamentos, em duas seções (bike e corrida). Formato: <code>## Título</code> numa linha
+            vira título; linhas começando com <code>- </code> viram lista; <code>**texto**</code> fica em negrito; uma linha em branco
+            separa os parágrafos.</p>
+        <p class="adm-nota">Marcadores trocados pelos dados atuais (o texto acompanha quando você muda um preço ou prazo):
+            <code>[nome]</code> <code>[organizador]</code> <code>[data]</code> <code>[cidade]</code> <code>[uf]</code>
+            <code>[local_largada]</code> <code>[email]</code> <code>[taxa]</code> <code>[inscricoes_prazo]</code> no meio do texto;
+            <code>[categorias]</code> e <code>[premiacoes]</code> sozinhos numa linha listam as categorias e premiações da modalidade.</p>
+        <?php foreach (MODALIDADES as $mod_r => $rot_r): ?>
+            <?= adm_campo($f, $erros, "regulamentos.$mod_r", 'Regulamento ' . mb_strtolower($rot_r), 'textarea', 'rows="25" maxlength="' . REGULAMENTO_MAX . '"') ?>
+        <?php endforeach; ?>
     </section>
 
     <section id="causa" class="adm-secao">

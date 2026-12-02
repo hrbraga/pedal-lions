@@ -4,6 +4,7 @@
  * Funções puras (não usam o banco); testadas em tests/evento_validar_test.php.
  */
 require_once __DIR__ . '/evento_dados.php';
+require_once __DIR__ . '/regulamento.php'; // REGULAMENTO_MAX
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
@@ -222,6 +223,7 @@ function evento_para_formulario(array $ev): array
             return ['p' => $p['p'] ?? '', 'r' => $p['r'] ?? ''];
         }, $ev['faq'] ?? []),
         'patrocinadores' => $patro,
+        'regulamentos' => ['bike' => (string) ($ev['regulamentos']['bike'] ?? ''), 'corrida' => (string) ($ev['regulamentos']['corrida'] ?? '')],
         // Fotos salvas como estão (inclusive a que sumiu do servidor: o painel mostra e pede de novo)
         'causa' => [
             'titulo' => trim((string) ($ev['causa']['titulo'] ?? '')) !== '' ? (string) $ev['causa']['titulo'] : CAUSA_TITULO_PADRAO,
@@ -533,6 +535,17 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
     }
     if (count($dados['causa']['fotos']) > CAUSA_MAX_FOTOS) {
         $erros['causa_fotos'] = 'Use no máximo ' . CAUSA_MAX_FOTOS . ' fotos.';
+    }
+
+    // Regulamentos (texto simples com marcadores; ver includes/regulamento.php)
+    $reg = is_array($entrada['regulamentos'] ?? null) ? $entrada['regulamentos'] : [];
+    $dados['regulamentos'] = [];
+    foreach (array_keys(MODALIDADES) as $mod) {
+        $t = str_replace(["\r\n", "\r"], "\n", campo($reg, $mod));
+        if (mb_strlen($t) > REGULAMENTO_MAX) {
+            $erros["regulamentos.$mod"] = 'O regulamento passou de 30.000 caracteres.';
+        }
+        $dados['regulamentos'][$mod] = $t;
     }
 
     return ['dados' => $dados, 'erros' => $erros];

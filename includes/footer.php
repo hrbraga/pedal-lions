@@ -16,7 +16,7 @@
                 <li><a href="inscricao.php">Inscrição</a></li>
                 <li><a href="rotas.php">Rotas</a></li>
                 <li><a href="programacao.php">Programação</a></li>
-                <li><a href="regulamento.php">Regulamento</a></li>
+                <li><a href="regulamento.php">Regulamentos</a></li>
                 <li><a href="faq.php">Perguntas frequentes</a></li>
             </ul>
         </div>
