@@ -67,7 +67,7 @@ function email_pago_mensagem(array $insc, array $ev, string $site): array
     $t   = [];
     $t[] = $saudacao;
     $t[] = '';
-    $t[] = 'O pagamento da sua inscrição no ' . $nome_evento . ' foi confirmado. Obrigado por pedalar com a gente!';
+    $t[] = 'O pagamento da sua inscrição no ' . $nome_evento . ' foi confirmado. Obrigado por participar com a gente!';
     $t[] = '';
     foreach ($dados as [$r, $v]) {
         $t[] = $r . ': ' . $v;
@@ -120,7 +120,7 @@ function email_pago_mensagem(array $insc, array $ev, string $site): array
         . '<div style="color:#F5B800;font-size:15px;margin-top:4px">Pagamento confirmado</div></td></tr></table></td></tr>'
         . '<tr><td style="padding:24px;color:#142038">'
         . '<p style="margin:0 0 12px">' . e($saudacao) . '</p>'
-        . '<p style="margin:0 0 20px">O pagamento da sua inscrição no ' . e($nome_evento) . ' foi confirmado. Obrigado por pedalar com a gente!</p>'
+        . '<p style="margin:0 0 20px">O pagamento da sua inscrição no ' . e($nome_evento) . ' foi confirmado. Obrigado por participar com a gente!</p>'
         . '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px">' . $linhas($dados) . '</table>'
         . '<h2 style="font-size:17px;color:#0A1E4D;margin:0 0 8px;border-top:1px solid #D9DFEC;padding-top:16px">O evento</h2>'
         . '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px">' . $linhas($evento) . '</table>'

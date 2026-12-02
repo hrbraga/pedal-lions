@@ -39,6 +39,10 @@ confere('cabeçalho do evento', strpos($pdf, pdf_texto('2º Pedal Solidário –
 confere('total de pagos', strpos($pdf, 'Inscrições pagas: 4') !== false || strpos($pdf, pdf_texto('Inscrições pagas: 4')) !== false, true);
 confere('emoji não quebra o texto', pdf_texto('Ana 🚴 Lima') !== '', true);
 confere('caractere fora do Windows-1252 vira aproximação', pdf_texto('Łukasz') !== '', true);
+// No Linux da Hostinger (glibc) o iconv com //IGNORE pode devolver false: o nome não pode sumir do PDF
+$falha = function () { return false; };
+confere('iconv falhou: nome continua', pdf_texto('Ana 🚴 Lima', $falha), 'Ana ? Lima');
+confere('iconv falhou: acento continua em Windows-1252', pdf_texto('Conceição', $falha), "Concei\xE7\xE3o");
 confere('comprimido por padrão continua PDF', substr(corrida_pdf($ev, $grupos, 'x'), 0, 5), '%PDF-');
 
 $f = new FPDF();

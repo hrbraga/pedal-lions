@@ -15,11 +15,21 @@ const CORRIDA_PDF_COLUNAS = [ // título => [largura em mm, alinhamento]
     'Equipe'    => [36, 'L'],
 ];
 
-/** UTF-8 → Windows-1252; o que não existe lá vira aproximação ou some (nunca falha). */
-function pdf_texto(string $s): string
+/**
+ * UTF-8 → Windows-1252; o que não existe lá vira aproximação, some ou vira "?" (nunca falha nem apaga o texto).
+ * No Linux (glibc) o iconv com //IGNORE pode devolver false ao descartar um caractere: aí vale o mb_convert_encoding.
+ * $iconv: só para os testes simularem essa falha.
+ */
+function pdf_texto(string $s, ?callable $iconv = null): string
 {
-    $r = @iconv('UTF-8', 'windows-1252//TRANSLIT//IGNORE', $s);
-    return $r === false ? '' : $r;
+    $r = $iconv ? $iconv('UTF-8', 'windows-1252//TRANSLIT//IGNORE', $s) : @iconv('UTF-8', 'windows-1252//TRANSLIT//IGNORE', $s);
+    if ($r === false) {
+        $anterior = mb_substitute_character();
+        mb_substitute_character(0x3F); // '?'
+        $r = mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
+        mb_substitute_character($anterior);
+    }
+    return (string) $r;
 }
 
 /** Corta o texto (já em Windows-1252) para caber na largura, terminando em "…". */

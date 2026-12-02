@@ -56,6 +56,10 @@ foreach (['https://site.test/programacao.php' => 'Clique aqui para ver a program
 }
 contem('sem grupo, sem botão do grupo', email_pago_mensagem($insc, ['contato' => ['grupo_whatsapp' => ''] + $ev['contato']] + $ev, $site)['html'], 'Clique aqui para entrar no grupo', false);
 contem('texto: link do avatar', $m['texto'], 'Para fazer seu avatar do evento, acesse: https://site.test/avatar.php');
+// Corredores também recebem este e-mail: o agradecimento não pode falar só em pedalar
+contem('texto: agradecimento neutro', $m['texto'], 'Obrigado por participar com a gente!');
+contem('html: agradecimento neutro', $m['html'], 'Obrigado por participar com a gente!');
+contem('sem "pedalar" no agradecimento', $m['texto'], 'Obrigado por pedalar', false);
 contem('texto só com largadas', $m['texto'], 'Retirada de kits', false);
 
 $sem = email_pago_mensagem(['camiseta_tamanho' => null, 'camiseta_modelo' => null] + $insc, $ev, $site);
