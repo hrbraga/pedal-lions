@@ -6,6 +6,7 @@
  */
 require_once __DIR__ . '/lista_publica.php'; // lista_texto_busca(): junta "Cornélio" e "cornelio"
 require_once __DIR__ . '/pagamento.php';     // PAGAMENTO_FORMAS
+require_once __DIR__ . '/corrida.php';       // idade_na_data(), faixas da corrida
 
 const DASH_FAIXAS = ['Até 17' => [0, 17], '18–29' => [18, 29], '30–39' => [30, 39], '40–49' => [40, 49], '50–59' => [50, 59], '60+' => [60, 200]];
 const DASH_TOP = 10;
@@ -13,8 +14,7 @@ const DASH_TOP = 10;
 /** Idade completa no dia do evento. */
 function dash_idade(string $nascimento, string $data_evento): int
 {
-    $n = new DateTime($nascimento);
-    return (int) $n->diff(new DateTime($data_evento))->y;
+    return idade_na_data($nascimento, $data_evento);
 }
 
 /**
