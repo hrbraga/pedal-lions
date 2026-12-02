@@ -52,5 +52,21 @@ confere('abertura imediata: já estava aberta', inscricoes_abre_agora(null, null
 confere('abertura imediata: continua fechada', inscricoes_abre_agora('em_breve', 'em_breve'), false);
 confere('abertura imediata: fechando', inscricoes_abre_agora(null, 'fechadas'), false);
 
+
+// Vagas separadas por modalidade: o site só fica "esgotado" quando todas as modalidades com categoria esgotaram
+$lim = function ($bv, $bo, $cv, $co, $c_tem = true) {
+    return ['bike' => ['vagas' => $bv, 'ocupadas' => $bo, 'tem_categoria' => true],
+            'corrida' => ['vagas' => $cv, 'ocupadas' => $co, 'tem_categoria' => $c_tem]];
+};
+confere('bike esgotada e corrida com vaga = não esgotado', vagas_esgotadas_geral($lim(300, 300, 50, 0)), false);
+confere('as duas esgotadas = esgotado', vagas_esgotadas_geral($lim(300, 300, 100, 100)), true);
+confere('bike esgotada e corrida sem categoria = esgotado', vagas_esgotadas_geral($lim(300, 300, 0, 0, false)), true);
+confere('bike sem limite nunca esgota', vagas_esgotadas_geral($lim(0, 9999, 10, 10)), false);
+confere('nenhuma modalidade com categoria = não esgotado', vagas_esgotadas_geral(['bike' => ['vagas' => 1, 'ocupadas' => 1, 'tem_categoria' => false]]), false);
+confere('vagas por modalidade (corrida padrão sem limite)', vagas_por_modalidade(['inscricoes_vagas' => 300]), ['bike' => 300, 'corrida' => 0]);
+confere('vagas por modalidade', vagas_por_modalidade(['inscricoes_vagas' => 300, 'inscricoes_vagas_corrida' => '80']), ['bike' => 300, 'corrida' => 80]);
+confere('texto: bike esgotada', modalidade_texto_esgotada('bike'), 'As vagas da bike estão esgotadas.');
+confere('texto: corrida esgotada', modalidade_texto_esgotada('corrida'), 'As vagas da corrida estão esgotadas.');
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\ntodos passaram\n";
 exit($falhas ? 1 : 0);

@@ -25,7 +25,7 @@ if (preg_match('/^[A-Z0-9]{10}$/', $codigo)) {
         $cfg  = mp_config();
         if ($insc && $cfg && $insc['status'] === 'pendente') {
             try {
-                pagamento_consultar($pdo, $cfg, $insc, (int) (evento()['inscricoes_vagas'] ?? 0), email_site_base($_SERVER), email_config());
+                pagamento_consultar($pdo, $cfg, $insc, vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());
                 $insc = $buscar();
             } catch (Throwable $e) {
                 error_log('Pedal Solidário – consulta de pagamento: ' . $e->getMessage());

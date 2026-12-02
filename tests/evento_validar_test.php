@@ -329,5 +329,14 @@ confere('item novo vazio com modalidade é ignorado', $v($e)['erros'], []);
 confere('formulário: categoria antiga vem como bike', evento_para_formulario($atual)['categorias'][0]['modalidade'], 'bike');
 confere('formulário: premiação antiga vem como bike', evento_para_formulario($atual)['premiacoes'][0]['modalidade'], 'bike');
 
+
+// Vagas da corrida
+confere('vagas da corrida inválidas', $erros('inscricoes.vagas_corrida', 'abc')['inscricoes.vagas_corrida'] ?? null, 'Informe o número de vagas da corrida (0 = sem limite).');
+$e = $valida;
+$e['inscricoes']['vagas_corrida'] = '40';
+confere('vagas da corrida salvas', $v($e)['dados']['inscricoes_vagas_corrida'], 40);
+confere('vagas da corrida em branco = sem limite', $v($valida)['dados']['inscricoes_vagas_corrida'], 0);
+confere('formulário traz as vagas da corrida', evento_para_formulario(['inscricoes_vagas_corrida' => 25] + $atual)['inscricoes']['vagas_corrida'], '25');
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\ntodos passaram\n";
 exit($falhas ? 1 : 0);

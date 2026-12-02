@@ -31,37 +31,124 @@ function inscricoes_motivo_fechamento(bool $abertas, string $prazo_iso, int $vag
     return null;
 }
 
-/** Inscrições que ocupam vaga: as ativas (pagas e pendentes dentro do prazo; canceladas e expiradas não). */
-function vagas_ocupadas(PDO $pdo): int
+/**
+ * Inscrições que ocupam vaga: as ativas (pagas e pendentes dentro do prazo; canceladas e expiradas não).
+ * $mod null = todas; 'corrida' = categorias de corrida; 'bike' = o resto (inclusive categoria que não existe mais).
+ * $categorias: padrão as do evento (passe outras para contar com os dados que vão ser salvos).
+ */
+function vagas_ocupadas(PDO $pdo, ?string $mod = null, ?array $categorias = null): int
 {
-    return (int) $pdo->query("SELECT COUNT(*) FROM inscricoes WHERE status IN ('pendente', 'pago')")->fetchColumn();
+    $sql = "SELECT COUNT(*) FROM inscricoes WHERE status IN ('pendente', 'pago')";
+    $params = [];
+    if ($mod !== null) {
+        $slugs = slugs_corrida($categorias ?? (evento()['categorias'] ?? []));
+        if (!$slugs) {
+            if ($mod === 'corrida') {
+                return 0;
+            }
+        } else {
+            $marcas = [];
+            foreach ($slugs as $n => $s) {
+                $marcas[] = ":c$n";
+                $params[":c$n"] = $s;
+            }
+            $sql .= ' AND categoria ' . ($mod === 'corrida' ? 'IN' : 'NOT IN') . ' (' . implode(', ', $marcas) . ')';
+        }
+    }
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
+    return (int) $st->fetchColumn();
+}
+
+/** Limite de vagas de cada modalidade (0 = sem limite). */
+function vagas_por_modalidade(array $ev): array
+{
+    return ['bike' => (int) ($ev['inscricoes_vagas'] ?? 0), 'corrida' => (int) ($ev['inscricoes_vagas_corrida'] ?? 0)];
 }
 
 /**
- * Situação das inscrições agora: null = abertas, ou 'encerradas' / 'fechadas' / 'em_breve' / 'esgotadas'.
- * Se o banco não responder, não fecha por vagas (o envio do formulário reconfere com o banco).
+ * Regra pura: o site todo está esgotado? Só quando há modalidade com categoria e TODAS as que têm categoria esgotaram.
+ * $limites: ['bike' => ['vagas' => n, 'ocupadas' => n, 'tem_categoria' => bool], 'corrida' => [...]].
  */
-function inscricoes_fechamento(?PDO $pdo = null): ?string
+function vagas_esgotadas_geral(array $limites): bool
 {
-    $ev       = evento();
-    $vagas    = (int) ($ev['inscricoes_vagas'] ?? 0);
-    $ocupadas = 0;
-    if ($vagas > 0) {
-        try {
-            $ocupadas = vagas_ocupadas($pdo ?? db());
-        } catch (Throwable $e) {
-            error_log('Pedal Solidário – não foi possível contar as vagas: ' . $e->getMessage());
+    $alguma = false;
+    foreach ($limites as $l) {
+        if (empty($l['tem_categoria'])) {
+            continue;
+        }
+        $alguma = true;
+        if ($l['vagas'] <= 0 || $l['ocupadas'] < $l['vagas']) {
+            return false;
         }
     }
-    return inscricoes_motivo_fechamento(
+    return $alguma;
+}
+
+/** Limites de cada modalidade com as vagas e categorias de $ev (conta no banco só onde há limite). */
+function vagas_limites(PDO $pdo, array $ev): array
+{
+    $limites = [];
+    foreach (vagas_por_modalidade($ev) as $mod => $vagas) {
+        $limites[$mod] = [
+            'vagas'         => $vagas,
+            'ocupadas'      => $vagas > 0 ? vagas_ocupadas($pdo, $mod, $ev['categorias'] ?? []) : 0,
+            'tem_categoria' => categorias_da_modalidade($ev['categorias'] ?? [], $mod) !== [],
+        ];
+    }
+    return $limites;
+}
+
+/** Modalidades esgotadas agora (banco fora do ar = nenhuma; o envio do formulário reconfere). */
+function modalidades_esgotadas(?PDO $pdo = null): array
+{
+    try {
+        $limites = vagas_limites($pdo ?? db(), evento());
+    } catch (Throwable $e) {
+        error_log('Pedal Solidário – não foi possível contar as vagas: ' . $e->getMessage());
+        return [];
+    }
+    return array_keys(array_filter($limites, function ($l) {
+        return $l['vagas'] > 0 && $l['ocupadas'] >= $l['vagas'];
+    }));
+}
+
+function modalidade_texto_esgotada(string $mod): string
+{
+    return 'As vagas da ' . ($mod === 'corrida' ? 'corrida' : 'bike') . ' estão esgotadas.';
+}
+
+/** Mesma regra de inscricoes_motivo_fechamento, com as vagas valendo por modalidade. */
+function inscricoes_motivo_de(array $ev, bool $esgotadas): ?string
+{
+    $motivo = inscricoes_motivo_fechamento(
         !empty($ev['inscricoes_abertas']),
         (string) ($ev['inscricoes_prazo_iso'] ?? ''),
-        $vagas,
-        $ocupadas,
+        0,
+        0,
         date('Y-m-d'),
         (string) ($ev['inscricoes_inicio'] ?? ''),
         date('Y-m-d H:i')
     );
+    return $motivo ?? ($esgotadas ? 'esgotadas' : null);
+}
+
+/**
+ * Situação das inscrições agora: null = abertas, ou 'encerradas' / 'fechadas' / 'em_breve' / 'esgotadas'.
+ * 'esgotadas' só quando todas as modalidades esgotaram. Se o banco não responder, não fecha por vagas
+ * (o envio do formulário reconfere com o banco).
+ */
+function inscricoes_fechamento(?PDO $pdo = null): ?string
+{
+    $ev = evento();
+    $esgotadas = false;
+    try {
+        // Sem limite em nenhuma modalidade: nem abre conexão com o banco
+        $esgotadas = max(vagas_por_modalidade($ev)) > 0 && vagas_esgotadas_geral(vagas_limites($pdo ?? db(), $ev));
+    } catch (Throwable $e) {
+        error_log('Pedal Solidário – não foi possível contar as vagas: ' . $e->getMessage());
+    }
+    return inscricoes_motivo_de($ev, $esgotadas);
 }
 
 /** Pega a trava de vagas: uma operação por vez reconta e grava (espera até 10 s). */
@@ -113,15 +200,7 @@ function inscricoes_abre_agora(?string $motivo_antes, ?string $motivo_depois): b
 }
 
 /** Situação das inscrições com os dados que vão ser salvos (mesma regra de inscricoes_fechamento). */
-function inscricoes_fechamento_de(array $dados, int $ocupadas): ?string
+function inscricoes_fechamento_de(array $dados, PDO $pdo): ?string
 {
-    return inscricoes_motivo_fechamento(
-        !empty($dados['inscricoes_abertas']),
-        (string) ($dados['inscricoes_prazo_iso'] ?? ''),
-        (int) ($dados['inscricoes_vagas'] ?? 0),
-        $ocupadas,
-        date('Y-m-d'),
-        (string) ($dados['inscricoes_inicio'] ?? ''),
-        date('Y-m-d H:i')
-    );
+    return inscricoes_motivo_de($dados, vagas_esgotadas_geral(vagas_limites($pdo, $dados)));
 }

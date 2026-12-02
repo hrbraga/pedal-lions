@@ -9,6 +9,7 @@ require_once __DIR__ . '/includes/email_pagamento.php';
 
 $ev         = evento();
 $fechamento = inscricoes_fechamento(); // null = abertas; 'encerradas', 'fechadas', 'em_breve' ou 'esgotadas'
+$esgotadas = $fechamento === null ? modalidades_esgotadas() : []; // modalidades sem vaga: categorias delas ficam desabilitadas
 $cam        = $ev['camiseta'];
 $cam_aberta = camiseta_aberta();
 $cam_modelos = camiseta_modelos($cam);
@@ -156,6 +157,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         : 'Já existe uma inscrição com este CPF. Se precisar de ajuda, fale com a organização.';
                 } elseif ($fechamento = inscricoes_fechamento($pdo)) {
                     $erros[] = inscricoes_texto_fechamento($fechamento);
+                } elseif (!pagamento_tem_vaga($pdo, vagas_por_modalidade($ev)[$mod = modalidade_de($categoria)], $mod)) {
+                    // Vagas contadas por modalidade: a bike pode esgotar com a corrida ainda aberta (e vice-versa)
+                    $erros[] = modalidade_texto_esgotada($mod);
                 }
             }
 
@@ -389,15 +393,22 @@ require __DIR__ . '/includes/header.php';
                      <fieldset>
                         <legend>Categoria</legend>
                         <div class="opcoes">
-                            <?php foreach ($ev['categorias'] as $i => $cat): ?>
-                                <label class="opcao">
+                            <?php $obrigatorio = false; ?>
+                            <?php foreach ($ev['categorias'] as $cat): ?>
+                                <?php
+                                $sem_vaga = in_array(modalidade_de($cat), $esgotadas, true);
+                                // "required" vai no primeiro rádio habilitado (rádio desabilitado não é validado)
+                                $req = !$sem_vaga && !$obrigatorio;
+                                $obrigatorio = $obrigatorio || $req;
+                                ?>
+                                <label class="opcao<?= $sem_vaga ? ' opcao--esgotada' : '' ?>">
                                     <input type="radio" name="categoria" value="<?= e($cat['slug']) ?>"
                                            data-nome="<?= e($cat['nome']) ?>" data-valor="<?= e(number_format($cat['valor'], 2, '.', '')) ?>"
-                                           <?= $i === 0 ? 'required' : '' ?><?= (($old['categoria'] ?? '') === $cat['slug']) ? ' checked' : '' ?>>
+                                           <?= $req ? 'required' : '' ?><?= $sem_vaga ? ' disabled' : ((($old['categoria'] ?? '') === $cat['slug']) ? ' checked' : '') ?>>
                                     <span class="opcao__corpo">
                                         <span>
                                             <strong><?= e($cat['nome']) ?></strong>
-                                            <small><?= e($cat['resumo']) ?></small>
+                                            <small><?= $sem_vaga ? 'Vagas esgotadas.' : e($cat['resumo']) ?></small>
                                         </span>
                                         <span class="opcao__valor"><?= e(moeda($cat['valor'])) ?></span>
                                     </span>

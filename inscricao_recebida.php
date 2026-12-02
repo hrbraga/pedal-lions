@@ -21,7 +21,7 @@ if (preg_match('/^[A-F0-9]{10}$/', $codigo)) {
         $cfg_consulta = mp_config();
         if ($inscricao && $cfg_consulta && in_array($inscricao['status'], ['pendente', 'expirado'], true)) {
             try {
-                pagamento_consultar(db(), $cfg_consulta, $inscricao, (int) ($ev['inscricoes_vagas'] ?? 0), email_site_base($_SERVER), email_config());
+                pagamento_consultar(db(), $cfg_consulta, $inscricao, vagas_por_modalidade($ev), email_site_base($_SERVER), email_config());
                 $st->execute([':c' => $codigo]);
                 $inscricao = $st->fetch() ?: null;
             } catch (Throwable $e) {

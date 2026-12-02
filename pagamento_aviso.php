@@ -42,7 +42,7 @@ if ($r['http'] !== 200 || !is_array($r['dados'])) {
 }
 
 try {
-    $resultado = pagamento_processar(db(), $r['dados'], (int) (evento()['inscricoes_vagas'] ?? 0),
+    $resultado = pagamento_processar(db(), $r['dados'], vagas_por_modalidade(evento()),
                                      email_site_base($_SERVER), email_config());
 } catch (Throwable $e) {
     error_log('Pedal Solidário – aviso do Mercado Pago (pagamento ' . $data_id . '): ' . $e->getMessage());

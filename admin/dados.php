@@ -97,7 +97,7 @@ if ($pdo && $post_grande) {
                 $r = evento_validar($entrada, evento(), array_keys($inscritos));
                 // Salvar que faz as inscrições abrirem NA HORA (ex.: início apagado sem querer) precisa de confirmação
                 $abre_agora = !$r['erros'] && !$erros_envio && post_txt('confirmar_abertura') !== '1'
-                    && inscricoes_abre_agora(inscricoes_fechamento($pdo), inscricoes_fechamento_de($r['dados'], vagas_ocupadas($pdo)));
+                    && inscricoes_abre_agora(inscricoes_fechamento($pdo), inscricoes_fechamento_de($r['dados'], $pdo));
                 if ($abre_agora) {
                     $erros = ['inscricoes.confirmar' => 'Ao salvar, as inscrições abrem agora (o início está em branco ou já passou). '
                         . 'Se for isso mesmo, marque a confirmação em Inscrições e salve de novo. Para abrir só no dia marcado, preencha o início.'];
@@ -109,10 +109,11 @@ if ($pdo && $post_grande) {
                     evento_salvar($pdo, $r['dados'], $usuario);
                     limpar_logos($pdo);
                     $msg = 'Dados do evento salvos. O site já mostra as alterações.';
-                    $vagas = $r['dados']['inscricoes_vagas'];
-                    $ocupadas = vagas_ocupadas($pdo);
-                    if ($vagas > 0 && $ocupadas >= $vagas) {
-                        $msg .= " Atenção: já há $ocupadas inscrições ocupando vaga e o limite é $vagas, então as inscrições estão fechadas.";
+                    foreach (vagas_limites($pdo, $r['dados']) as $mod_v => $l) {
+                        if ($l['vagas'] > 0 && $l['ocupadas'] >= $l['vagas']) {
+                            $msg .= ' Atenção: já há ' . $l['ocupadas'] . ' inscrições de ' . ($mod_v === 'corrida' ? 'corrida' : 'bike')
+                                . ' ocupando vaga e o limite é ' . $l['vagas'] . ', então essa modalidade está fechada.';
+                        }
                     }
                     flash('ok', $msg);
                     header('Location: dados.php');
@@ -137,7 +138,7 @@ $ev        = evento();
 $atual     = $pdo ? evento_versao_atual($pdo) : null;
 $historico = $pdo ? evento_versoes($pdo) : [];
 $inscritos = $pdo ? inscritos_por_categoria($pdo) : [];
-$ocupadas  = $pdo ? vagas_ocupadas($pdo) : 0;
+$ocupadas  = $pdo ? ['bike' => vagas_ocupadas($pdo, 'bike'), 'corrida' => vagas_ocupadas($pdo, 'corrida')] : ['bike' => 0, 'corrida' => 0];
 $base      = evento_para_formulario($ev);
 
 // Ao voltar com erro, mostra o que a pessoa enviou (listas sem os itens em branco, como na validação)
@@ -484,7 +485,8 @@ require __DIR__ . '/_topo.php';
         <div class="adm-grade">
             <?= adm_campo($f, $erros, 'inscricoes.inicio', 'Início das inscrições (data e hora; em branco = abrem já)', 'datetime-local') ?>
             <?= adm_campo($f, $erros, 'inscricoes.prazo_iso', 'Último dia para se inscrever (em branco = sem prazo)', 'date') ?>
-            <?= adm_campo($f, $erros, 'inscricoes.vagas', 'Número de vagas (0 = sem limite)', 'number', 'min="0" step="1"') ?>
+            <?= adm_campo($f, $erros, 'inscricoes.vagas', 'Vagas bike (0 = sem limite)', 'number', 'min="0" step="1"') ?>
+            <?= adm_campo($f, $erros, 'inscricoes.vagas_corrida', 'Vagas corrida (0 = sem limite)', 'number', 'min="0" step="1"') ?>
             <?= adm_campo($f, $erros, 'inscricoes.taxa', 'Taxa de administração (%)', 'text', 'inputmode="decimal"') ?>
         </div>
         <?php if (isset($erros['inscricoes.confirmar'])): ?>
@@ -493,7 +495,7 @@ require __DIR__ . '/_topo.php';
                 <label class="adm-check"><input type="checkbox" name="confirmar_abertura" value="1"> Sim, abrir as inscrições agora</label>
             </div>
         <?php endif; ?>
-        <p class="adm-nota">Ocupando vaga agora: <?= (int) $ocupadas ?> inscrições (pagas e pendentes; canceladas liberam a vaga).</p>
+        <p class="adm-nota">Ocupando vaga agora: <?= (int) $ocupadas['bike'] ?> na bike e <?= (int) $ocupadas['corrida'] ?> na corrida (pagas e pendentes; canceladas liberam a vaga). Cada modalidade fecha sozinha quando as vagas dela acabam.</p>
     </section>
 
     <section id="contatos" class="adm-secao">

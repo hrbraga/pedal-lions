@@ -73,7 +73,7 @@ try {
     }
     $status = (string) ($r['dados']['status'] ?? '');
     try {
-        $resultado = pagamento_processar($pdo, $r['dados'], (int) (evento()['inscricoes_vagas'] ?? 0), email_site_base($_SERVER), email_config());
+        $resultado = pagamento_processar($pdo, $r['dados'], vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());
     } catch (Throwable $e) {
         // O cartão já foi cobrado: a confirmação vem pela consulta da página ou pelo aviso do Mercado Pago
         error_log('Pedal Solidário – cartão cobrado, confirmação pendente (' . $codigo . '): ' . $e->getMessage());

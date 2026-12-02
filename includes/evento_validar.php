@@ -185,6 +185,7 @@ function evento_para_formulario(array $ev): array
                 'prazo_iso' => (string) ($ev['inscricoes_prazo_iso'] ?? ''),
                 'inicio'    => (string) ($ev['inscricoes_inicio'] ?? ''),
                 'vagas'     => (string) ($ev['inscricoes_vagas'] ?? 0),
+                'vagas_corrida' => (string) ($ev['inscricoes_vagas_corrida'] ?? 0),
                 'taxa'      => rtrim(rtrim(number_format($taxa, 2, ',', ''), '0'), ','),
             ]
         ),
@@ -297,6 +298,11 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
         $erros['inscricoes.vagas'] = 'Informe o número de vagas (0 = sem limite).';
     }
     $dados['inscricoes_vagas'] = (int) $vagas;
+    $vagas_corrida = campo($i, 'vagas_corrida');
+    if ($vagas_corrida !== '' && !preg_match('/^\d{1,6}$/', $vagas_corrida)) {
+        $erros['inscricoes.vagas_corrida'] = 'Informe o número de vagas da corrida (0 = sem limite).';
+    }
+    $dados['inscricoes_vagas_corrida'] = (int) $vagas_corrida;
     $taxa = dinheiro(campo($i, 'taxa'));
     if ($taxa === null || $taxa > 100) {
         $erros['inscricoes.taxa'] = 'Informe uma taxa de 0 a 100.';

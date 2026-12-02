@@ -159,14 +159,23 @@ try {
     }
 
     confere('sem limite de vagas sempre tem vaga', pagamento_tem_vaga($pdo, 0), true);
-    confere('limite = ocupadas não tem vaga', pagamento_tem_vaga($pdo, vagas_ocupadas($pdo)), false);
-    confere('limite = ocupadas + 1 tem vaga', pagamento_tem_vaga($pdo, vagas_ocupadas($pdo) + 1), true);
+    confere('limite = ocupadas não tem vaga', pagamento_tem_vaga($pdo, vagas_ocupadas($pdo, 'bike')), false);
+    confere('limite = ocupadas + 1 tem vaga', pagamento_tem_vaga($pdo, vagas_ocupadas($pdo, 'bike') + 1), true);
+
+    // Vagas por modalidade (categorias passadas no teste: "light" fingindo ser corrida)
+    $ativas_light = (int) $pdo->query("SELECT COUNT(*) FROM inscricoes WHERE status IN ('pendente', 'pago') AND categoria = 'light'")->fetchColumn();
+    $cats_teste = [['slug' => 'light', 'modalidade' => 'corrida'], ['slug' => 'hard']];
+    confere('corrida conta só as categorias de corrida', vagas_ocupadas($pdo, 'corrida', $cats_teste), $ativas_light);
+    confere('bike conta o resto (inclusive categoria removida)', vagas_ocupadas($pdo, 'bike', $cats_teste), vagas_ocupadas($pdo) - $ativas_light);
+    confere('sem categoria de corrida: corrida = 0', vagas_ocupadas($pdo, 'corrida', [['slug' => 'light']]), 0);
+    confere('sem categoria de corrida: bike = todas', vagas_ocupadas($pdo, 'bike', [['slug' => 'light']]), vagas_ocupadas($pdo));
+    confere('corrida lotada não tira vaga da bike', pagamento_tem_vaga($pdo, vagas_ocupadas($pdo, 'bike') + 1, 'bike'), true);
 
     // ---- Processar pagamentos vindos da API ----
     $site = 'http://site.test';
     $p1 = insc_teste(['cpf' => '90000000011'], 'NOW() + INTERVAL 1 HOUR');
     $mp1 = pagamento_falso($p1, 'approved');
-    confere('pendente + approved → pago', pagamento_processar($pdo, $mp1, 0, $site, null), 'pago');
+    confere('pendente + approved → pago', pagamento_processar($pdo, $mp1, [], $site, null), 'pago');
     $l = linha($p1);
     confere('status pago', $l['status'], 'pago');
     confere('pago_em preenchido', !empty($l['pago_em']), true);
@@ -174,7 +183,7 @@ try {
     confere('pagamento registrado na tabela', (int) $pdo->query('SELECT COUNT(*) FROM pagamentos WHERE mp_id = ' . (int) $mp1['id'])->fetchColumn(), 1);
     confere('tentou o e-mail de confirmação', $l['email_pago_erro'], 'e-mail não configurado');
     $pdo->exec("UPDATE inscricoes SET email_pago_erro = 'MARCA' WHERE id = $p1");
-    confere('aviso repetido não reenvia', pagamento_processar($pdo, $mp1, 0, $site, null), 'repetido');
+    confere('aviso repetido não reenvia', pagamento_processar($pdo, $mp1, [], $site, null), 'repetido');
     confere('aviso repetido: pago_em igual', linha($p1)['pago_em'], $l['pago_em']);
     confere('aviso repetido: nenhuma nova tentativa de e-mail', linha($p1)['email_pago_erro'], 'MARCA');
 
@@ -189,7 +198,7 @@ try {
     $pt = insc_teste(['cpf' => '90000000019'], 'NOW() + INTERVAL 1 HOUR');
     $mpt = pagamento_falso($pt, 'approved');
     $mpt['fee_details'] = [['type' => 'mercadopago_fee', 'amount' => 0.92, 'fee_payer' => 'collector']];
-    pagamento_processar($pdo, $mpt, 0, $site, null);
+    pagamento_processar($pdo, $mpt, [], $site, null);
     confere('tarifa guardada no pagamento', $pdo->query('SELECT taxa_mp FROM pagamentos WHERE mp_id = ' . (int) $mpt['id'])->fetchColumn(), '0.92');
     $fin = array_values(array_filter(fin_inscricoes_com_pagamento($pdo), fn ($r) => $r['codigo'] === linha($pt)['codigo']));
     confere('financeiro recebe a tarifa da inscrição paga', $fin[0]['tarifa_mp'] ?? null, '0.92');
@@ -206,7 +215,7 @@ try {
     $pc = insc_teste(['cpf' => '90000000018'], 'NOW() + INTERVAL 1 HOUR');
     $pix_c = pagamento_falso($pc, 'pending');
     pagamento_registrar($pdo, $pc, $pix_c);
-    confere('cartão aprovado com Pix pendente → pago', pagamento_processar($pdo, pagamento_falso($pc, 'approved', 'APRO'), 0, $site, null), 'pago');
+    confere('cartão aprovado com Pix pendente → pago', pagamento_processar($pdo, pagamento_falso($pc, 'approved', 'APRO'), [], $site, null), 'pago');
     confere('Pix pendente cancelado no Mercado Pago', $status_mp($pix_c['id']), 'cancelled');
     confere('Pix pendente cancelado no banco', $status_db($pix_c['id']), 'cancelled');
 
@@ -225,18 +234,18 @@ try {
     $p2 = insc_teste(['cpf' => '90000000012'], 'NOW() + INTERVAL 1 HOUR');
     $mp2 = pagamento_falso($p2, 'approved');
     $mp2['transaction_amount'] = 1.0;
-    confere('valor divergente não confirma', pagamento_processar($pdo, $mp2, 0, $site, null), 'valor_divergente');
+    confere('valor divergente não confirma', pagamento_processar($pdo, $mp2, [], $site, null), 'valor_divergente');
     confere('valor divergente: continua pendente', status_de($p2), 'pendente');
     confere('valor divergente: alerta no painel (revisão I2)', str_contains((string) linha($p2)['pagamento_alerta'], 'pagamento com valor diferente'), true);
 
     $p3 = insc_teste(['cpf' => '90000000013'], 'NOW() - INTERVAL 1 MINUTE');
     inscricoes_expirar($pdo);
-    confere('expirada com vaga → pago_atrasado', pagamento_processar($pdo, pagamento_falso($p3, 'approved'), 0, $site, null), 'pago_atrasado');
+    confere('expirada com vaga → pago_atrasado', pagamento_processar($pdo, pagamento_falso($p3, 'approved'), [], $site, null), 'pago_atrasado');
     confere('expirada com vaga: paga', status_de($p3), 'pago');
 
     $p4 = insc_teste(['cpf' => '90000000014'], 'NOW() - INTERVAL 1 MINUTE');
     inscricoes_expirar($pdo);
-    confere('expirada sem vaga → sem_vaga', pagamento_processar($pdo, pagamento_falso($p4, 'approved'), vagas_ocupadas($pdo), $site, null), 'sem_vaga');
+    confere('expirada sem vaga → sem_vaga', pagamento_processar($pdo, pagamento_falso($p4, 'approved'), ['bike' => vagas_ocupadas($pdo, 'bike')], $site, null), 'sem_vaga');
     $l = linha($p4);
     confere('sem vaga: fica paga', $l['status'], 'pago');
     confere('sem vaga: alerta devolver', str_contains((string) $l['pagamento_alerta'], 'paga sem vaga — devolver o dinheiro'), true);
@@ -245,10 +254,10 @@ try {
     $p5 = insc_teste(['cpf' => '90000000015'], 'NOW() - INTERVAL 1 MINUTE');
     inscricoes_expirar($pdo);
     insc_teste(['cpf' => '90000000015'], 'NOW() + INTERVAL 1 HOUR'); // refez a inscrição
-    confere('expirada com o CPF ativo noutra → sem_vaga', pagamento_processar($pdo, pagamento_falso($p5, 'approved'), 0, $site, null), 'sem_vaga');
+    confere('expirada com o CPF ativo noutra → sem_vaga', pagamento_processar($pdo, pagamento_falso($p5, 'approved'), [], $site, null), 'sem_vaga');
 
     $mp1b = pagamento_falso($p1, 'approved', 'APRO');
-    confere('segundo pagamento numa paga → duplicidade', pagamento_processar($pdo, $mp1b, 0, $site, null), 'duplicidade');
+    confere('segundo pagamento numa paga → duplicidade', pagamento_processar($pdo, $mp1b, [], $site, null), 'duplicidade');
     $l = linha($p1);
     confere('duplicidade: alerta devolver', str_contains((string) $l['pagamento_alerta'], 'pagamento em duplicidade — devolver o dinheiro'), true);
     confere('duplicidade: alerta tem o id', str_contains((string) $l['pagamento_alerta'], (string) $mp1b['id']), true);
@@ -259,7 +268,7 @@ try {
     $m1 = insc_teste(['cpf' => '90000000031', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
     $forma($m1, 'dinheiro');
     $mpm1 = pagamento_falso($m1, 'approved');
-    confere('manual em dinheiro + Pix aprovado → duplicidade (como antes)', pagamento_processar($pdo, $mpm1, 0, $site, null), 'duplicidade');
+    confere('manual em dinheiro + Pix aprovado → duplicidade (como antes)', pagamento_processar($pdo, $mpm1, [], $site, null), 'duplicidade');
     pagamento_alertar($pdo, $m1, 'outro aviso');
     $forma($m1, 'pix_mp');
     confere('corrigir para Pix Mercado Pago liga ao pagamento', pagamento_vincular_mp($pdo, $m1), (string) $mpm1['id']);
@@ -270,7 +279,7 @@ try {
 
     $mc = insc_teste(['cpf' => '90000000034', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
     $forma($mc, 'pix_mp');
-    confere('manual como Pix Mercado Pago + cartão aprovado → duplicidade', pagamento_processar($pdo, pagamento_falso($mc, 'approved', 'APRO'), 0, $site, null), 'duplicidade');
+    confere('manual como Pix Mercado Pago + cartão aprovado → duplicidade', pagamento_processar($pdo, pagamento_falso($mc, 'approved', 'APRO'), [], $site, null), 'duplicidade');
     confere('cartão não é ligado como Pix', pagamento_vincular_mp($pdo, $mc), null);
 
     $m2 = insc_teste(['cpf' => '90000000032', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
@@ -279,24 +288,24 @@ try {
     confere('aviso: sem Pix registrado manda conferir', str_contains(pagamento_aviso_pix_mp($pdo, $m2, 'pix_mp'), 'Conferir no Mercado Pago'), true);
     confere('aviso: outras formas não dizem nada', pagamento_aviso_pix_mp($pdo, $m2, 'dinheiro'), '');
     $mpm2 = pagamento_falso($m2, 'approved');
-    confere('manual como Pix Mercado Pago + aviso aprovado → vinculado', pagamento_processar($pdo, $mpm2, 0, $site, null), 'vinculado');
+    confere('manual como Pix Mercado Pago + aviso aprovado → vinculado', pagamento_processar($pdo, $mpm2, [], $site, null), 'vinculado');
     $l = linha($m2);
     confere('vinculado: sem alerta', $l['pagamento_alerta'], null);
     confere('vinculado: pagamento que quitou', $l['pagamento_mp_id'], (string) $mpm2['id']);
     confere('vinculado: lista mostra Pix', pagamento_forma_situacao('pago', 'pix', 1, 'pix_mp'), 'Pix');
     $mpm2b = pagamento_falso($m2, 'approved', 'APRO');
-    confere('segundo pagamento depois de ligado → duplicidade', pagamento_processar($pdo, $mpm2b, 0, $site, null), 'duplicidade');
+    confere('segundo pagamento depois de ligado → duplicidade', pagamento_processar($pdo, $mpm2b, [], $site, null), 'duplicidade');
 
     // Pix pago, mas o site ainda o tinha como pendente (aviso perdido): "Conferir no Mercado Pago" liga
     $m4 = insc_teste(['cpf' => '90000000035', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
     $mpm4 = pagamento_falso($m4, 'approved');
     pagamento_registrar($pdo, $m4, ['status' => 'pending'] + $mpm4);
     $forma($m4, 'dinheiro');
-    pagamento_consultar($pdo, $cfg_mp, linha($m4), 0, $site, null);
+    pagamento_consultar($pdo, $cfg_mp, linha($m4), [], $site, null);
     confere('conferir numa paga em dinheiro não mexe', linha($m4)['pagamento_mp_id'], null);
     $forma($m4, 'pix_mp');
     $pdo->exec('UPDATE pagamentos SET consultado_em = NULL');
-    pagamento_consultar($pdo, $cfg_mp, linha($m4), 0, $site, null);
+    pagamento_consultar($pdo, $cfg_mp, linha($m4), [], $site, null);
     $l = linha($m4);
     confere('conferir numa paga como Pix Mercado Pago liga ao Pix', $l['pagamento_mp_id'], (string) $mpm4['id']);
     confere('conferir: sem alerta', $l['pagamento_alerta'], null);
@@ -308,21 +317,21 @@ try {
     confere('Pix com valor diferente não é ligado', pagamento_vincular_mp($pdo, $m3), null);
 
     $p6 = insc_teste(['cpf' => '90000000016', 'status' => 'cancelado']);
-    confere('cancelada + approved → duplicidade', pagamento_processar($pdo, pagamento_falso($p6, 'approved'), 0, $site, null), 'duplicidade');
+    confere('cancelada + approved → duplicidade', pagamento_processar($pdo, pagamento_falso($p6, 'approved'), [], $site, null), 'duplicidade');
     confere('cancelada continua cancelada', status_de($p6), 'cancelado');
 
     $mp1['status'] = 'refunded';
-    confere('estorno do pagamento que quitou', pagamento_processar($pdo, $mp1, 0, $site, null), 'estornado');
+    confere('estorno do pagamento que quitou', pagamento_processar($pdo, $mp1, [], $site, null), 'estornado');
     $l = linha($p1);
     confere('estorno: status continua pago', $l['status'], 'pago');
     confere('estorno: alerta', str_contains((string) $l['pagamento_alerta'], 'estornado no Mercado Pago'), true);
     confere('estorno: alerta anterior mantido', str_contains((string) $l['pagamento_alerta'], 'duplicidade'), true);
-    pagamento_processar($pdo, $mp1, 0, $site, null);
+    pagamento_processar($pdo, $mp1, [], $site, null);
     confere('mesmo alerta não repete', substr_count((string) linha($p1)['pagamento_alerta'], 'estornado no Mercado Pago'), 1);
 
-    confere('referência desconhecida', pagamento_processar($pdo, ['id' => 1, 'status' => 'approved', 'external_reference' => 'NAOEXISTE1', 'transaction_amount' => 1], 0, $site, null), 'desconhecido');
+    confere('referência desconhecida', pagamento_processar($pdo, ['id' => 1, 'status' => 'approved', 'external_reference' => 'NAOEXISTE1', 'transaction_amount' => 1], [], $site, null), 'desconhecido');
     $p7 = insc_teste(['cpf' => '90000000017'], 'NOW() + INTERVAL 1 HOUR');
-    confere('pendente/recusado só atualiza', pagamento_processar($pdo, pagamento_falso($p7, 'rejected', 'OTHE'), 0, $site, null), 'atualizado');
+    confere('pendente/recusado só atualiza', pagamento_processar($pdo, pagamento_falso($p7, 'rejected', 'OTHE'), [], $site, null), 'atualizado');
     confere('recusado: continua pendente', status_de($p7), 'pendente');
 
     // Consulta da página: Pix aprovado no falso vira pago; segunda consulta logo em seguida não chama a API
@@ -331,21 +340,21 @@ try {
     pagamento_registrar($pdo, $p8, $pix8['dados']);
     mp_falso_mudar(PORTA_MP, $pix8['dados']['id'], ['status' => 'approved']);
     $g0 = pedidos_get();
-    pagamento_consultar($pdo, $cfg_mp, linha($p8), 0, $site, null);
+    pagamento_consultar($pdo, $cfg_mp, linha($p8), [], $site, null);
     confere('consulta: Pix aprovado vira pago', status_de($p8), 'pago');
     confere('consulta: chamou a API uma vez', pedidos_get(), $g0 + 1);
     $p9 = insc_teste(['cpf' => '90000000019'], 'NOW() + INTERVAL 1 HOUR');
     $pix9 = mp_criar_pix($cfg_mp, linha($p9), date('Y-m-d\TH:i:s.vP', time() + 3600));
     pagamento_registrar($pdo, $p9, $pix9['dados']);
-    pagamento_consultar($pdo, $cfg_mp, linha($p9), 0, $site, null);
+    pagamento_consultar($pdo, $cfg_mp, linha($p9), [], $site, null);
     $g1 = pedidos_get();
-    pagamento_consultar($pdo, $cfg_mp, linha($p9), 0, $site, null);
+    pagamento_consultar($pdo, $cfg_mp, linha($p9), [], $site, null);
     confere('consulta seguida não chama a API de novo', pedidos_get(), $g1);
 
     // Revisão I1: pagamento já registrado como aprovado (o processamento falhou depois) é reaplicado pela consulta
     $p30 = insc_teste(['cpf' => '90000000030'], 'NOW() + INTERVAL 1 HOUR');
     pagamento_registrar($pdo, $p30, pagamento_falso($p30, 'approved', 'APRO'));
-    pagamento_consultar($pdo, $cfg_mp, linha($p30), 0, $site, null);
+    pagamento_consultar($pdo, $cfg_mp, linha($p30), [], $site, null);
     confere('consulta reaplica pagamento aprovado não processado', status_de($p30), 'pago');
 
     // Revisão I3: Pix pago com o modal fechado e sem aviso; a inscrição expirou → a consulta ainda confirma
@@ -355,7 +364,7 @@ try {
     mp_falso_mudar(PORTA_MP, $pix31['dados']['id'], ['status' => 'approved']);
     $pdo->exec("UPDATE inscricoes SET expira_em = NOW() - INTERVAL 1 MINUTE WHERE id = $p31");
     inscricoes_expirar($pdo);
-    pagamento_consultar($pdo, $cfg_mp, linha($p31), 0, $site, null);
+    pagamento_consultar($pdo, $cfg_mp, linha($p31), [], $site, null);
     confere('expirada com Pix pago: consulta confirma (pago_atrasado)', status_de($p31), 'pago');
 
     // Revisão I2: não se exclui inscrição que ainda pode ser paga ou que tem pagamento registrado
@@ -437,7 +446,7 @@ try {
     $pdo->query("SELECT RELEASE_LOCK('pedal_solidario_vagas')");
     confere('cobrou mas não confirmou: responde em análise', $rc['status'] ?? null, 'in_process');
     confere('cobrou mas não confirmou: consulta confirma depois', (function () use ($pdo, $cfg_mp, $p34, $site) {
-        pagamento_consultar($pdo, $cfg_mp, linha($p34), 0, $site, null);
+        pagamento_consultar($pdo, $cfg_mp, linha($p34), [], $site, null);
         return status_de($p34);
     })(), 'pago');
     // Revisão I1: Mercado Pago sem resposta (pode ter cobrado) → não manda "tentar outro cartão"

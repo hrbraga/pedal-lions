@@ -24,7 +24,8 @@ return [
     // Inscrições: fecham sozinhas depois do prazo (vale até o fim do dia) ou quando as vagas acabam.
     // Para mudar o prazo ou o número de vagas, altere só os dois valores abaixo.
     'inscricoes_prazo_iso' => '2027-03-12',  // último dia (AAAA-MM-DD); '' = sem prazo
-    'inscricoes_vagas'     => 300,           // ocupam vaga as inscrições pagas e pendentes (canceladas liberam); 0 = sem limite
+    'inscricoes_vagas'     => 300,           // vagas da BIKE; ocupam vaga as inscrições pagas e pendentes (canceladas liberam); 0 = sem limite
+    'inscricoes_vagas_corrida' => 0,         // vagas da CORRIDA (mesma regra); 0 = sem limite
     // Abertas, com início programado: antes do dia e hora abaixo, o site mostra "Início das Inscrições: …" e não aceita
     // inscrição; no minuto marcado, abrem sozinhas. false = fechadas ("As inscrições ainda não estão abertas.").
     'inscricoes_abertas' => true,

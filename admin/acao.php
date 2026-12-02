@@ -25,7 +25,7 @@ $acao = post_txt('acao');
 
 try {
     $pdo = db();
-    $st = $pdo->prepare('SELECT id, codigo, nome, email, cpf, status, pago_em, email_pago_em, expira_em, pagamento_mp_id, pagamento_forma FROM inscricoes WHERE id = :id');
+    $st = $pdo->prepare('SELECT id, codigo, nome, email, cpf, categoria, status, pago_em, email_pago_em, expira_em, pagamento_mp_id, pagamento_forma FROM inscricoes WHERE id = :id');
     $st->execute([':id' => $id]);
     $insc = $st->fetch();
 
@@ -45,9 +45,10 @@ try {
             // Expirada que pagou por fora: só volta se ainda houver vaga e o CPF não tiver outra inscrição ativa
             $trava = false;
             if ($insc['status'] === 'expirado') {
+                $mod = modalidade_da_categoria((string) $insc['categoria']);
                 $trava = travar_vagas($pdo);
                 $motivo = !$trava ? 'Muitas operações ao mesmo tempo. Tente novamente em instantes.'
-                    : (!pagamento_tem_vaga($pdo, (int) (evento()['inscricoes_vagas'] ?? 0)) ? 'Não há vaga para confirmar esta inscrição.'
+                    : (!pagamento_tem_vaga($pdo, vagas_por_modalidade(evento())[$mod], $mod) ? 'Não há vaga na ' . ($mod === 'corrida' ? 'corrida' : 'bike') . ' para confirmar esta inscrição.'
                     : (pagamento_cpf_ativo($pdo, (string) $insc['cpf'], $id) ? 'Este CPF já tem outra inscrição ativa.' : null));
                 if ($motivo !== null) {
                     liberar_trava_vagas($pdo, $trava);
@@ -136,7 +137,7 @@ try {
                 break;
             }
             $pdo->prepare('UPDATE pagamentos SET consultado_em = NULL WHERE inscricao_id = :id')->execute([':id' => $id]);
-            pagamento_consultar($pdo, $cfg_mp, $insc, (int) (evento()['inscricoes_vagas'] ?? 0), email_site_base($_SERVER), email_config());
+            pagamento_consultar($pdo, $cfg_mp, $insc, vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());
             $st->execute([':id' => $id]);
             $depois = $st->fetch();
             $mudou = $depois['status'] !== $insc['status'] || (string) $depois['pagamento_mp_id'] !== (string) $insc['pagamento_mp_id'];

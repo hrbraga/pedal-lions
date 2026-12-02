@@ -23,9 +23,9 @@ function pagamento_cpf_ativo(PDO $pdo, string $cpf, int $exceto_id = 0): ?array
 }
 
 /** Cabe mais uma inscrição ativa? $vagas <= 0 = sem limite. */
-function pagamento_tem_vaga(PDO $pdo, int $vagas): bool
+function pagamento_tem_vaga(PDO $pdo, int $vagas, string $mod = 'bike'): bool
 {
-    return $vagas <= 0 || vagas_ocupadas($pdo) < $vagas;
+    return $vagas <= 0 || vagas_ocupadas($pdo, $mod) < $vagas;
 }
 
 /**
@@ -234,10 +234,10 @@ function pagamento_alertar(PDO $pdo, int $id, string $texto): void
 /**
  * Aplica um pagamento como a API do Mercado Pago o descreve (nunca o corpo do aviso: quem chama já buscou na API).
  * Devolve: pago, pago_atrasado, sem_vaga, duplicidade, repetido, estornado, valor_divergente, desconhecido ou atualizado.
- * $vagas = limite de inscrições (0 = sem limite). Lança só se o banco falhar ou a trava de vagas não vier
+ * $vagas = limite de cada modalidade, de vagas_por_modalidade() (ausente ou 0 = sem limite). Lança só se o banco falhar ou a trava de vagas não vier
  * (o aviso responde 500 e o Mercado Pago tenta de novo).
  */
-function pagamento_processar(PDO $pdo, array $mp, int $vagas, string $site, ?array $cfg_email): string
+function pagamento_processar(PDO $pdo, array $mp, array $vagas, string $site, ?array $cfg_email): string
 {
     require_once __DIR__ . '/email_pagamento.php';
     $mp_id = (string) ($mp['id'] ?? '');
@@ -277,7 +277,7 @@ function pagamento_processar(PDO $pdo, array $mp, int $vagas, string $site, ?arr
     $atual = [];
     try {
         $pdo->beginTransaction();
-        $st = $pdo->prepare('SELECT status, cpf, pagamento_mp_id, pagamento_forma, email_pago_em FROM inscricoes WHERE id = :id FOR UPDATE');
+        $st = $pdo->prepare('SELECT status, cpf, categoria, pagamento_mp_id, pagamento_forma, email_pago_em FROM inscricoes WHERE id = :id FOR UPDATE');
         $st->execute([':id' => $id]);
         $atual = $st->fetch();
         $quitar = $pdo->prepare("UPDATE inscricoes SET status = 'pago', pago_em = NOW(), pagamento_mp_id = :mp WHERE id = :id");
@@ -288,7 +288,8 @@ function pagamento_processar(PDO $pdo, array $mp, int $vagas, string $site, ?arr
             $resultado = 'pago';
         } elseif ($atual['status'] === 'expirado') {
             // Vagas contadas sem esta inscrição; o dinheiro entrou, então ela fica paga de qualquer jeito
-            $cabe = pagamento_tem_vaga($pdo, $vagas) && !pagamento_cpf_ativo($pdo, (string) $atual['cpf'], $id);
+            $mod  = modalidade_da_categoria((string) $atual['categoria']);
+            $cabe = pagamento_tem_vaga($pdo, (int) ($vagas[$mod] ?? 0), $mod) && !pagamento_cpf_ativo($pdo, (string) $atual['cpf'], $id);
             $quitar->execute([':mp' => $mp_id, ':id' => $id]);
             if ($cabe) {
                 $resultado = 'pago_atrasado';
@@ -360,7 +361,7 @@ function pagamento_cancelar_pix_pendentes(PDO $pdo, ?array $cfg_mp, int $inscric
  * Vale também para expiradas (Pix pago com a página fechada e sem aviso: entra pela regra do pagamento atrasado)
  * e para pagamentos já registrados como aprovados cuja confirmação falhou no meio.
  */
-function pagamento_consultar(PDO $pdo, array $cfg_mp, array $insc, int $vagas, string $site, ?array $cfg_email): void
+function pagamento_consultar(PDO $pdo, array $cfg_mp, array $insc, array $vagas, string $site, ?array $cfg_email): void
 {
     // Paga à mão como "Pix Mercado Pago" e ainda sem o pagamento ligado: procura o Pix para ligar
     $pix_manual = ($insc['status'] ?? '') === 'pago' && (string) ($insc['pagamento_mp_id'] ?? '') === ''
