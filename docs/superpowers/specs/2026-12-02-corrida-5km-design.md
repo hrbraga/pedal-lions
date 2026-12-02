@@ -75,6 +75,13 @@ por faixa etária na lista em PDF.
 - Arquivo `corrida-5km-AAAA-MM-DD-HHMM.pdf`.
 - CSV existente ganha colunas **Modalidade** e **Faixa corrida** (vazia para bike).
 
+### 4b. Lista pública de inscritos
+- A corrida entra na lista pública **com as faixas** (decisão da organização): em vez de "Corrida 5km Masc/Fem", os
+  grupos da corrida são "Corrida Masc · Sub-15 a 25", "Corrida Fem · Sub-15 a 25", … até 56+, na mesma ordem do PDF.
+  Bike segue por categoria × sexo. `lista_grupos` passa a usar `corrida_grupos` para categorias de corrida, e
+  `lista_inscritos_pagos` traz `nascimento` só para calcular a faixa (a idade e a data não aparecem na página).
+  A busca por nome continua valendo em todos os grupos.
+
 ### 5. Dashboard
 - Seletor no topo: **Geral / Bike / Corrida** (parâmetro `?mod=`). Filtra as inscrições pela modalidade antes do
   `dash_resumo`; categorias filtradas também.
@@ -111,7 +118,6 @@ por faixa etária na lista em PDF.
 ## Decisões minhas (para conferir)
 
 - Vagas da corrida começam em 0 (= sem limite) até a organização definir.
-- Lista pública de inscritos: a corrida aparece como mais uma categoria (Masc/Fem), sem faixas.
 - PDF só com pagas; pendentes ficam de fora.
 - Premiações ganham modalidade, para cada regulamento listar as suas.
 - Trava de vagas continua única para as duas modalidades.
