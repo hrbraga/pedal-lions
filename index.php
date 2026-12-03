@@ -4,7 +4,7 @@ require_once __DIR__ . '/includes/inscricoes.php';
 $fechamento = inscricoes_fechamento(); // null = abertas
 require __DIR__ . '/includes/header.php';
 
-$banner = imagem_opcional('banner.png'); // Se existir assets/img/banner.jpg, ele vira o fundo do topo.
+$banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, ele vira o fundo do topo.
 ?>
 
 <section class="hero<?= $banner ? ' hero--imagem' : '' ?>"<?= $banner ? ' style="background-image:url(\'' . e($banner) . '\')"' : '' ?>>

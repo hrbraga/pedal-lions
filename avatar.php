@@ -1,7 +1,7 @@
 <?php
 $pagina = 'avatar';
 $titulo = 'Eu vou!';
-$descricao = 'Monte sua foto com a moldura do 2º Pedal Solidário e avise a galera no Instagram que você vai.';
+$descricao = 'Monte sua foto com a moldura do Bike & Run Solidário e avise a galera no Instagram que você vai.';
 $scripts_extra = ['assets/js/avatar-geometria.js', 'assets/js/avatar.js'];
 require __DIR__ . '/includes/header.php';
 ?>
@@ -9,7 +9,7 @@ require __DIR__ . '/includes/header.php';
 <div class="pagina-topo">
     <div class="wrap">
         <h1>Eu vou!</h1>
-        <p>Monte sua foto com a moldura do 2º Pedal Solidário e poste no Instagram.</p>
+        <p>Monte sua foto com a moldura do Bike & Run Solidário e poste no Instagram.</p>
     </div>
 </div>
 

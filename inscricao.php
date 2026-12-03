@@ -298,7 +298,7 @@ $cam_tabela = imagem_opcional($cam['tabela']);
 
 $pagina = 'inscricao';
 $titulo = 'Inscrição';
-$descricao = 'Faça sua inscrição no 2º Pedal Solidário do Lions Clube de Cornélio Procópio.';
+$descricao = 'Faça sua inscrição no Bike & Run Solidário do Lions Clube de Cornélio Procópio.';
 require __DIR__ . '/includes/header.php';
 ?>
 

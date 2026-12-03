@@ -1,7 +1,7 @@
 <?php
 $pagina = 'regulamento';
 $titulo = 'Regulamentos';
-$descricao = 'Regulamentos do pedal e da corrida do 2º Pedal Solidário do Lions Clube de Cornélio Procópio.';
+$descricao = 'Regulamentos do pedal e da corrida do Bike & Run Solidário do Lions Clube de Cornélio Procópio.';
 require __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/regulamento.php';
 

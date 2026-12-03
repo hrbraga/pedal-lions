@@ -1,7 +1,7 @@
 <?php
 $pagina = 'faq';
 $titulo = 'Perguntas frequentes';
-$descricao = 'Tire suas dúvidas sobre inscrição, categorias, kits e regras do 2º Pedal Solidário.';
+$descricao = 'Tire suas dúvidas sobre inscrição, categorias, kits e regras do Bike & Run Solidário.';
 require __DIR__ . '/includes/header.php';
 ?>
 
