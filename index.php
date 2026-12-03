@@ -13,7 +13,7 @@ $banner = imagem_opcional('banner.png'); // Se existir assets/img/banner.jpg, el
             <img class="hero__logo" src="<?= e($logo) ?>" alt="Lions Clube" width="321" height="303">
         <?php endif; ?>
         <p class="hero__org"><?= e($ev['organizador']) ?> apresenta</p>
-        <h1>2º Pedal <span>Solidário</span></h1>
+        <h1>Bike & Run <span>Solidário</span></h1>
         <p class="hero__data"><?= e($ev['data_extenso']) ?> · <?= e($ev['cidade']) ?>, <?= e($ev['uf']) ?></p>
 
         <div class="hero__acoes">
