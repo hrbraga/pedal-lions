@@ -7,6 +7,7 @@ date_default_timezone_set('America/Sao_Paulo');
 
 require_once __DIR__ . '/patrocinadores.php';
 require_once __DIR__ . '/causa.php';
+require_once __DIR__ . '/camisetas.php';
 
 // No ambiente local (debug ligado em config/banco.php), mostra os erros do PHP na tela.
 (function () {
@@ -86,7 +87,8 @@ function data_br(string $iso): string
 
 /**
  * Modelos da camiseta (ex.: manga curta e manga longa), cada um com o seu preço:
- * lista de ['slug' => ..., 'nome' => ..., 'valor' => float]. Dados antigos (só 'valor') viram um modelo "Camiseta".
+ * lista de ['slug' => ..., 'nome' => ..., 'valor' => float, 'foto' => caminho ou '', 'tabela' => caminho ou ''].
+ * Dados antigos (só 'valor') viram um modelo "Camiseta".
  */
 function camiseta_modelos(array $cam): array
 {
@@ -94,12 +96,13 @@ function camiseta_modelos(array $cam): array
         $modelos = [];
         foreach ($cam['modelos'] as $m) {
             if (is_array($m) && (string) ($m['slug'] ?? '') !== '') {
-                $modelos[] = ['slug' => (string) $m['slug'], 'nome' => (string) ($m['nome'] ?? ''), 'valor' => (float) ($m['valor'] ?? 0)];
+                $modelos[] = ['slug' => (string) $m['slug'], 'nome' => (string) ($m['nome'] ?? ''), 'valor' => (float) ($m['valor'] ?? 0),
+                              'foto' => (string) ($m['foto'] ?? ''), 'tabela' => (string) ($m['tabela'] ?? '')];
             }
         }
         return $modelos;
     }
-    return [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => (float) ($cam['valor'] ?? 0)]];
+    return [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => (float) ($cam['valor'] ?? 0), 'foto' => '', 'tabela' => '']];
 }
 
 /** Um modelo da camiseta do evento atual pelo identificador, ou null. */

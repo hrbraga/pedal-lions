@@ -27,6 +27,7 @@ function limpar_logos(PDO $pdo): void
     try {
         patro_limpar_envios($pdo, patro_raiz());
         envio_limpar_pasta($pdo, patro_raiz(), CAUSA_ENVIOS);
+        envio_limpar_pasta($pdo, patro_raiz(), CAMISETA_ENVIOS);
     } catch (Throwable $e) {
         error_log('Pedal Solidário – limpeza dos logos: ' . $e->getMessage());
     }
@@ -94,6 +95,8 @@ if ($pdo && $post_grande) {
                 [$entrada, $erros_envio] = patro_receber_envios($_POST, $_FILES, patro_raiz());
                 [$entrada, $erros_fotos] = causa_receber_envios($entrada, $_FILES, patro_raiz());
                 $erros_envio += $erros_fotos;
+                [$entrada, $erros_cam] = camiseta_receber_envios($entrada, $_FILES, patro_raiz());
+                $erros_envio += $erros_cam;
                 $r = evento_validar($entrada, evento(), array_keys($inscritos));
                 // Salvar que faz as inscrições abrirem NA HORA (ex.: início apagado sem querer) precisa de confirmação
                 $abre_agora = !$r['erros'] && !$erros_envio && post_txt('confirmar_abertura') !== '1'
@@ -147,7 +150,7 @@ if ($form !== null) {
     foreach (['geral', 'inscricoes', 'contato', 'camiseta', 'causa', 'regulamentos'] as $secao) {
         $f[$secao] = is_array($form[$secao] ?? null) ? $form[$secao] : [];
     }
-    $f['camiseta']['modelos'] = itens_de(is_array($form['camiseta'] ?? null) ? $form['camiseta'] : [], 'modelos', ['slug', 'nome', 'valor']);
+    $f['camiseta']['modelos'] = itens_de(is_array($form['camiseta'] ?? null) ? $form['camiseta'] : [], 'modelos', ['slug', 'nome', 'valor', 'foto', 'tabela']);
     $f['camiseta']['tamanhos'] = array_values(array_filter(
         is_array($form['camiseta']['tamanhos'] ?? null) ? $form['camiseta']['tamanhos'] : [],
         function ($t) { return is_string($t) && trim($t) !== ''; }
@@ -381,14 +384,34 @@ function item_foto_causa(array $f, array $erros, string $i): string
         . '</fieldset>';
 }
 
-/** Modelo de camiseta: nome e preço (o identificador escondido não muda depois de criado). */
+/** Imagem de um modelo de camiseta (foto ou tabela de medidas): prévia e arquivo para enviar/trocar. */
+function imagem_modelo(array $f, array $erros, string $i, string $campo, string $rotulo): string
+{
+    $img = valor_de($f, "camiseta.modelos.$i.$campo");
+    $erro = $erros["camiseta.modelos.$i.$campo"] ?? '';
+    $existe = $img !== '' && camiseta_imagem_valida($img, patro_raiz());
+    $previa = $existe ? ' src="../' . e($img) . '"' : '';
+    return '<div class="adm-patro__logo" data-imagem>'
+        . '<img class="adm-patro__previa" data-logo-previa alt=""' . $previa . ($existe ? '' : ' hidden') . '>'
+        . '<input type="hidden" name="' . e(nome_de("camiseta.modelos.$i.$campo")) . '" value="' . e($img) . '">'
+        . '<label class="adm-campo' . ($erro !== '' ? ' adm-campo--erro' : '') . '"><span>' . ($img === '' ? 'Enviar ' : 'Trocar ') . $rotulo . '</span>'
+        . '<input type="file" name="' . e(nome_de("camiseta.modelos.$i.{$campo}_arquivo")) . '" accept="image/png,image/jpeg,image/webp" data-foto-arquivo'
+        . ($erro !== '' ? ' aria-invalid="true"' : '') . '>'
+        . '<small class="adm-campo__erro" data-logo-aviso' . ($erro === '' ? ' hidden' : '') . '>' . e($erro) . '</small>'
+        . '</label></div>';
+}
+
+/** Modelo de camiseta: nome, preço, foto e tabela de medidas (o identificador escondido não muda depois de criado). */
 function item_modelo(array $f, array $erros, string $i): string
 {
     return '<fieldset class="adm-item" data-item>' . botoes_item()
         . '<input type="hidden" name="' . e(nome_de("camiseta.modelos.$i.slug")) . '" value="' . e(valor_de($f, "camiseta.modelos.$i.slug")) . '">'
         . '<div class="adm-grade">'
-        . adm_campo($f, $erros, "camiseta.modelos.$i.nome", 'Modelo', 'text', 'maxlength="40" placeholder="Manga longa"')
+        . adm_campo($f, $erros, "camiseta.modelos.$i.nome", 'Modelo', 'text', 'maxlength="40" placeholder="Camisa de ciclismo"')
         . adm_campo($f, $erros, "camiseta.modelos.$i.valor", 'Valor (R$)', 'text', 'inputmode="decimal" placeholder="130,00"')
+        . '</div><div class="adm-grade">'
+        . imagem_modelo($f, $erros, $i, 'foto', 'foto')
+        . imagem_modelo($f, $erros, $i, 'tabela', 'tabela de medidas')
         . '</div></fieldset>';
 }
 
@@ -516,7 +539,7 @@ require __DIR__ . '/_topo.php';
             <?= adm_campo($f, $erros, 'camiseta.prazo_iso', 'Último dia para comprar', 'date') ?>
         </div>
         <h3>Modelos e preços</h3>
-        <p class="adm-nota">O atleta escolhe o modelo e o tamanho na inscrição. A camiseta não tem taxa nem desconto de cupom.</p>
+        <p class="adm-nota">O atleta escolhe o modelo e o tamanho na inscrição. A camiseta não tem taxa nem desconto de cupom. Cada modelo pode ter a sua foto e a sua tabela de medidas; sem foto, aparece a arte geral da camiseta.</p>
         <?= erro_lista($erros, 'camiseta.modelos') ?>
         <?= lista('modelos', 'camiseta[modelos]', $f['camiseta']['modelos'] ?? [], function ($i) use ($f, $erros) {
             return item_modelo($i === '__i__' ? [] : $f, $erros, $i);

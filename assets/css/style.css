@@ -671,24 +671,30 @@ ul { margin: 0; padding: 0; }
    -------------------------------------------------------------------------- */
 .dica-legenda { font-family: var(--fonte-texto); font-size: 1rem; font-weight: 500; color: var(--suave); }
 
-.camiseta { display: grid; grid-template-columns: 220px 1fr; gap: 1.5rem 2rem; align-items: start; }
-@media (max-width: 640px) { .camiseta { grid-template-columns: 1fr; } }
-
-.camiseta__ampliar {
-    display: block;
-    width: 100%;
-    padding: 0;
+/* Modelos lado a lado: o cartão inteiro é a escolha do modelo */
+.camisetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.camiseta-card { display: flex; flex-direction: column; }
+.camiseta-card__escolha {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    padding: .6rem .6rem .75rem;
     border: 2px solid var(--linha);
     border-radius: var(--raio);
-    background: var(--papel);
-    cursor: zoom-in;
-    overflow: hidden;
-    font: inherit;
-    color: var(--azul);
+    background: var(--branco);
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
 }
-.camiseta__ampliar:hover { border-color: var(--azul); }
-.camiseta__ampliar img { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; background: var(--branco); }
-.camiseta__ampliar span { display: block; padding: .5rem; font-size: .9rem; font-weight: 600; background: var(--papel); }
+.camiseta-card__escolha:hover { border-color: var(--azul-3); }
+.camiseta-card__escolha input { position: absolute; top: .75rem; left: .75rem; width: 1.2rem; height: 1.2rem; accent-color: var(--azul); }
+.camiseta-card__escolha:has(input:checked) { border-color: var(--azul); box-shadow: 0 0 0 3px rgba(245, 184, 0, .55); }
+.camiseta-card__escolha:has(input:focus-visible) { outline: 3px solid var(--azul-3); outline-offset: 2px; }
+.camiseta-card__foto { display: block; margin-bottom: .35rem; }
+.camiseta-card__foto img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; background: var(--papel); border-radius: calc(var(--raio) - 2px); }
+.camiseta-card__nome { font-weight: 600; line-height: 1.25; }
+.camiseta-card__preco { font-family: var(--fonte-titulo); font-size: 1.5rem; color: var(--azul); line-height: 1.1; }
+.camiseta-card__links { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 
 .camiseta__vazio {
     aspect-ratio: 1 / 1;
@@ -703,20 +709,6 @@ ul { margin: 0; padding: 0; }
     font-size: .95rem;
 }
 
-.camiseta__preco { font-family: var(--fonte-titulo); font-size: 2.2rem; font-weight: 800; color: var(--azul); margin: 0 0 .25rem; line-height: 1.1; }
-.camiseta__preco small { font-family: var(--fonte-texto); font-size: .9rem; font-weight: 500; color: var(--suave); }
-/* Preços por modelo (manga curta / manga longa) e escolha do modelo */
-.camiseta__precos { list-style: none; margin: 0 0 .25rem; padding: 0; }
-.camiseta__precos li { display: flex; justify-content: space-between; gap: 1rem; max-width: 320px; padding: .2rem 0; border-bottom: 1px solid var(--linha); }
-.camiseta__precos strong { font-family: var(--fonte-titulo); font-size: 1.35rem; color: var(--azul); }
-.camiseta__modelos { border: 0; margin: 0 0 .75rem; padding: 0; }
-/* "Modelo" com a mesma cara do rótulo "Tamanho" (não do título de seção do formulário) */
-.form .camiseta__modelos legend {
-    font-family: inherit; font-size: .98rem; font-weight: 600; color: inherit;
-    padding: 0; margin-bottom: .3rem; width: auto; border-bottom: 0;
-}
-.opcao-modelo { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; cursor: pointer; }
-.opcao-modelo small { color: var(--suave); margin-left: .25rem; }
 .camiseta__dados .campo { margin-top: .75rem; max-width: 320px; }
 .camiseta__dados .campo[hidden] { display: none; }
 

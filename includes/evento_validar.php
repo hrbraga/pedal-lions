@@ -196,7 +196,7 @@ function evento_para_formulario(array $ev): array
         ],
         'camiseta' => [
             'modelos' => array_map(function ($m) use ($dinheiro) {
-                return ['slug' => $m['slug'], 'nome' => $m['nome'], 'valor' => $dinheiro($m['valor'])];
+                return ['slug' => $m['slug'], 'nome' => $m['nome'], 'valor' => $dinheiro($m['valor']), 'foto' => $m['foto'], 'tabela' => $m['tabela']];
             }, camiseta_modelos($ev['camiseta'] ?? [])),
             'prazo_iso' => $ev['camiseta']['prazo_iso'] ?? '',
             'tamanhos' => array_values($ev['camiseta']['tamanhos'] ?? []),
@@ -342,7 +342,7 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
     $modelos = [];
     $slugs_usados = array_column(camiseta_modelos($atual['camiseta'] ?? []), 'slug');
     $slugs_lista = [];
-    foreach (itens_de($cam, 'modelos', ['slug', 'nome', 'valor']) as $n => $m) {
+    foreach (itens_de($cam, 'modelos', ['slug', 'nome', 'valor', 'foto', 'tabela']) as $n => $m) {
         $p = "camiseta.modelos.$n";
         $nome_m = $texto($m, 'nome', "$p.nome", 40, true, 'o nome do modelo');
         $valor_m = dinheiro($m['valor']);
@@ -361,7 +361,16 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
             }
         }
         $slugs_lista[] = $slug_m;
-        $modelos[] = ['slug' => $slug_m, 'nome' => $nome_m, 'valor' => (float) $valor_m];
+        // Foto e tabela de medidas (opcionais): só valem imagens enviadas pelo painel que ainda estão no servidor
+        $imagens = [];
+        foreach (['foto' => 'a foto', 'tabela' => 'a tabela de medidas'] as $campo_img => $coisa) {
+            $imagens[$campo_img] = $m[$campo_img];
+            if ($m[$campo_img] !== '' && !camiseta_imagem_valida($m[$campo_img], patro_raiz())) {
+                $erros["$p.$campo_img"] = 'O arquivo d' . $coisa . ' não está mais no servidor. Envie de novo.';
+                $imagens[$campo_img] = '';
+            }
+        }
+        $modelos[] = ['slug' => $slug_m, 'nome' => $nome_m, 'valor' => (float) $valor_m, 'foto' => $imagens['foto'], 'tabela' => $imagens['tabela']];
     }
     if (!$modelos) {
         $erros['camiseta.modelos'] = 'Informe pelo menos um modelo de camiseta.';

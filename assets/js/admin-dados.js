@@ -125,7 +125,7 @@
     form.addEventListener('change', function (ev) {
         var campo = ev.target;
         if (!campo.matches || !campo.matches('[data-foto-arquivo]')) return;
-        var item = campo.closest('[data-item]');
+        var item = campo.closest('[data-imagem]') || campo.closest('[data-item]'); // modelo de camiseta: foto e tabela no mesmo item
         var previa = item && item.querySelector('[data-logo-previa]');
         var aviso = item && item.querySelector('[data-logo-aviso]');
         var arquivo = campo.files && campo.files[0];

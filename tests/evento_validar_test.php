@@ -80,8 +80,8 @@ $r = $v($valida);
 confere('entrada válida não tem erros', $r['erros'], []);
 confere('valor com vírgula vira número', $r['dados']['categorias'][0]['valor'], 70.0);
 confere('camiseta: modelos com valor em vírgula', $r['dados']['camiseta']['modelos'], [
-    ['slug' => 'curta', 'nome' => 'Manga curta', 'valor' => 130.0],
-    ['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => 150.0],
+    ['slug' => 'curta', 'nome' => 'Manga curta', 'valor' => 130.0, 'foto' => '', 'tabela' => ''],
+    ['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => 150.0, 'foto' => '', 'tabela' => ''],
 ]);
 confere('camiseta: não grava mais o valor único', array_key_exists('valor', $r['dados']['camiseta']), false);
 confere('camiseta: modelo sem nome', isset($erros('camiseta.modelos.0.nome', '')['camiseta.modelos.0.nome']), true);
@@ -101,7 +101,35 @@ confere('camiseta: identificador cabe na coluna (20)', max(array_map('strlen', $
 // Versão salva antes dos modelos (só valor) mesclada com o padrão: valem os modelos do padrão
 $mesclado = evento_mesclar(evento_padrao(), ['camiseta' => ['valor' => 130, 'prazo_iso' => '2027-02-20', 'tamanhos' => ['P', 'M']]]);
 confere('camiseta: versão antiga usa os modelos do padrão', array_column(camiseta_modelos($mesclado['camiseta']), 'valor', 'slug'), ['curta' => 130.0, 'longa' => 150.0]);
-confere('camiseta: formato antigo vira um modelo', camiseta_modelos(['valor' => 130]), [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => 130.0]]);
+confere('camiseta: formato antigo vira um modelo', camiseta_modelos(['valor' => 130]), [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => 130.0, 'foto' => '', 'tabela' => '']]);
+
+// Foto e tabela de medidas por modelo: só valem imagens enviadas pelo painel que existem no servidor
+$pasta_cam = patro_raiz() . '/' . CAMISETA_ENVIOS;
+$criou_pasta = !is_dir($pasta_cam) && mkdir($pasta_cam, 0777, true);
+$img_teste = CAMISETA_ENVIOS . '/' . bin2hex(random_bytes(8)) . '.jpg';
+file_put_contents(patro_raiz() . '/' . $img_teste, 'x');
+$com_foto = $valida;
+$com_foto['camiseta']['modelos'][0]['foto'] = $img_teste;
+$com_foto['camiseta']['modelos'][1]['tabela'] = $img_teste;
+$rf = $v($com_foto);
+confere('camiseta: foto e tabela guardadas', [$rf['dados']['camiseta']['modelos'][0]['foto'], $rf['dados']['camiseta']['modelos'][1]['tabela']], [$img_teste, $img_teste]);
+confere('camiseta: formulário traz a foto', evento_para_formulario($rf['dados'] + $atual)['camiseta']['modelos'][0]['foto'], $img_teste);
+$sem_arquivo = $valida;
+$sem_arquivo['camiseta']['modelos'][0]['foto'] = CAMISETA_ENVIOS . '/0000000000000000.jpg';
+confere('camiseta: foto que sumiu do servidor dá erro', isset($v($sem_arquivo)['erros']['camiseta.modelos.0.foto']), true);
+$fora = $valida;
+$fora['camiseta']['modelos'][0]['tabela'] = '../config/banco.php';
+confere('camiseta: caminho fora da pasta é recusado', isset($v($fora)['erros']['camiseta.modelos.0.tabela']), true);
+[$ent, $err_env] = camiseta_receber_envios(['camiseta' => ['modelos' => [
+    ['slug' => 'a', 'nome' => 'Ciclismo', 'valor' => '130', 'foto' => $img_teste, 'tabela' => ''],
+    ['slug' => '', 'nome' => '', 'valor' => '', 'foto' => '', 'tabela' => ''],
+    ['slug' => 'b', 'nome' => 'Corrida', 'valor' => '120'],
+]]], [], patro_raiz());
+confere('envio: modelo em branco sai da lista e a foto fica', [count($ent['camiseta']['modelos']), $ent['camiseta']['modelos'][0]['foto'], $err_env], [2, $img_teste, []]);
+unlink(patro_raiz() . '/' . $img_teste);
+if ($criou_pasta) {
+    rmdir($pasta_cam);
+}
 confere('camiseta: modelos guardados são lidos', array_column(camiseta_modelos(['modelos' => [['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => 150]]]), 'valor', 'slug'), ['longa' => 150.0]);
 confere('whatsapp formatado', $r['dados']['contato']['whatsapp'], '(43) 99675-9480');
 confere('vagas vira inteiro', $r['dados']['inscricoes_vagas'], 300);

@@ -421,53 +421,55 @@ require __DIR__ . '/includes/header.php';
                         <legend>Camiseta oficial <span class="dica-legenda">(opcional)</span></legend>
 
                         <?php if ($cam_aberta): ?>
-                            <div class="camiseta">
-                                <div class="camiseta__arte">
-                                    <?php if ($cam_arte): ?>
-                                        <button type="button" class="camiseta__ampliar" data-modal="modal-arte" aria-label="Ampliar a arte da camiseta">
-                                            <img src="<?= e($cam_arte) ?>" alt="Arte da camiseta oficial do evento" loading="lazy">
-                                            <span>Clique para ampliar</span>
-                                        </button>
-                                    <?php else: ?>
-                                        <div class="camiseta__vazio">A arte da camiseta será divulgada em breve.</div>
-                                    <?php endif; ?>
-                                </div>
-
-                                <div class="camiseta__dados">
-                                    <ul class="camiseta__precos">
-                                        <?php foreach ($cam_modelos as $m): ?>
-                                            <li><span><?= e($m['nome']) ?></span> <strong><?= e(moeda($m['valor'])) ?></strong></li>
-                                        <?php endforeach; ?>
-                                    </ul>
-                                    <p class="dica">Valor à parte da inscrição.</p>
-                                    <p class="dica">Compra disponível até <strong><?= e(data_br($cam['prazo_iso'])) ?></strong>. Depois dessa data não será possível adicionar a camiseta. Limite de uma camiseta por atleta.</p>
-
-                                    <label class="aceite">
-                                        <input type="checkbox" id="quero-camiseta" name="quero_camiseta" value="1"<?= marcado('quero_camiseta') ?>>
-                                        <span>Quero comprar a camiseta oficial</span>
-                                    </label>
-
-                                    <div id="camiseta-tamanho" class="campo"<?= empty($old['quero_camiseta']) ? ' hidden' : '' ?>>
-                                        <fieldset class="camiseta__modelos">
-                                            <legend>Modelo</legend>
-                                            <?php foreach ($cam_modelos as $m): ?>
-                                                <label class="opcao-modelo">
-                                                    <input type="radio" name="camiseta_modelo" value="<?= e($m['slug']) ?>"
-                                                           data-valor="<?= e(number_format($m['valor'], 2, '.', '')) ?>" data-nome="<?= e($m['nome']) ?>"
-                                                           <?= ($old['camiseta_modelo'] ?? '') === $m['slug'] || count($cam_modelos) === 1 ? ' checked' : '' ?>>
-                                                    <span><?= e($m['nome']) ?> <small><?= e(moeda($m['valor'])) ?></small></span>
-                                                </label>
-                                            <?php endforeach; ?>
-                                        </fieldset>
-                                        <label for="tamanho">Tamanho</label>
-                                        <select id="tamanho" name="camiseta_tamanho">
-                                            <option value="">Selecione o tamanho</option>
-                                            <?php foreach ($cam['tamanhos'] as $t): ?>
-                                                <option value="<?= e($t) ?>"<?= escolhido('camiseta_tamanho', $t) ?>><?= e($t) ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                        <button type="button" class="link-botao" data-modal="modal-tabela">Ver tabela de tamanhos</button>
+                            <div class="camisetas" role="radiogroup" aria-label="Modelo da camiseta">
+                                <?php foreach ($cam_modelos as $m): ?>
+                                    <?php
+                                    $foto_m   = $m['foto'] !== '' && camiseta_imagem_valida($m['foto'], patro_raiz()) ? $m['foto'] : $cam_arte;
+                                    $tabela_m = $m['tabela'] !== '' && camiseta_imagem_valida($m['tabela'], patro_raiz()) ? $m['tabela'] : $cam_tabela;
+                                    ?>
+                                    <div class="camiseta-card">
+                                        <label class="camiseta-card__escolha">
+                                            <input type="radio" name="camiseta_modelo" value="<?= e($m['slug']) ?>"
+                                                   data-valor="<?= e(number_format($m['valor'], 2, '.', '')) ?>" data-nome="<?= e($m['nome']) ?>"
+                                                   <?= ($old['camiseta_modelo'] ?? '') === $m['slug'] || count($cam_modelos) === 1 ? ' checked' : '' ?>>
+                                            <span class="camiseta-card__foto">
+                                                <?php if ($foto_m): ?>
+                                                    <img src="<?= e($foto_m) ?>" alt="<?= e($m['nome']) ?>" loading="lazy">
+                                                <?php else: ?>
+                                                    <span class="camiseta__vazio">Foto em breve</span>
+                                                <?php endif; ?>
+                                            </span>
+                                            <span class="camiseta-card__nome"><?= e($m['nome']) ?></span>
+                                            <strong class="camiseta-card__preco"><?= e(moeda($m['valor'])) ?></strong>
+                                        </label>
+                                        <div class="camiseta-card__links">
+                                            <?php if ($foto_m): ?>
+                                                <button type="button" class="link-botao" data-ampliar="<?= e($foto_m) ?>" data-titulo="<?= e($m['nome']) ?>">Ampliar foto</button>
+                                            <?php endif; ?>
+                                            <?php if ($tabela_m): ?>
+                                                <button type="button" class="link-botao" data-ampliar="<?= e($tabela_m) ?>" data-titulo="<?= e('Tabela de medidas – ' . $m['nome']) ?>">Tabela de medidas</button>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
+                                <?php endforeach; ?>
+                            </div>
+
+                            <div class="camiseta__dados">
+                                <p class="dica">Valor à parte da inscrição. Compra disponível até <strong><?= e(data_br($cam['prazo_iso'])) ?></strong>; depois dessa data não será possível adicionar a camiseta. Limite de uma camiseta por atleta.</p>
+
+                                <label class="aceite">
+                                    <input type="checkbox" id="quero-camiseta" name="quero_camiseta" value="1"<?= marcado('quero_camiseta') ?>>
+                                    <span>Quero comprar a camiseta oficial</span>
+                                </label>
+
+                                <div id="camiseta-tamanho" class="campo"<?= empty($old['quero_camiseta']) ? ' hidden' : '' ?>>
+                                    <label for="tamanho">Tamanho</label>
+                                    <select id="tamanho" name="camiseta_tamanho">
+                                        <option value="">Selecione o tamanho</option>
+                                        <?php foreach ($cam['tamanhos'] as $t): ?>
+                                            <option value="<?= e($t) ?>"<?= escolhido('camiseta_tamanho', $t) ?>><?= e($t) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
                                 </div>
                             </div>
                         <?php else: ?>
@@ -553,21 +555,10 @@ require __DIR__ . '/includes/header.php';
 </section>
 
 <?php if (!$fechamento && $cam_aberta): ?>
-    <dialog id="modal-arte" class="modal" aria-label="Arte da camiseta">
+    <dialog id="modal-camiseta" class="modal" aria-labelledby="modal-camiseta-titulo">
         <button type="button" class="modal__fechar" data-fechar aria-label="Fechar">&times;</button>
-        <?php if ($cam_arte): ?>
-            <img src="<?= e($cam_arte) ?>" alt="Arte da camiseta oficial do evento">
-        <?php endif; ?>
-    </dialog>
-
-    <dialog id="modal-tabela" class="modal" aria-label="Tabela de tamanhos">
-        <button type="button" class="modal__fechar" data-fechar aria-label="Fechar">&times;</button>
-        <h2>Tabela de tamanhos</h2>
-        <?php if ($cam_tabela): ?>
-            <img src="<?= e($cam_tabela) ?>" alt="Tabela de medidas dos tamanhos da camiseta">
-        <?php else: ?>
-            <p>A tabela de tamanhos será divulgada em breve.</p>
-        <?php endif; ?>
+        <h2 id="modal-camiseta-titulo"></h2>
+        <img src="" alt="">
     </dialog>
 <?php endif; ?>
 

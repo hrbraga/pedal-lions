@@ -252,6 +252,23 @@
         if (fechar) fechar.addEventListener('click', function () { dlg.close(); });
     });
 
+    /* Foto ou tabela de medidas de um modelo de camiseta, ampliada no mesmo modal */
+    var modalCam = document.getElementById('modal-camiseta');
+    document.querySelectorAll('[data-ampliar]').forEach(function (botao) {
+        botao.addEventListener('click', function () {
+            if (!modalCam || typeof modalCam.showModal !== 'function') {
+                window.open(botao.getAttribute('data-ampliar'), '_blank');
+                return;
+            }
+            var titulo = botao.getAttribute('data-titulo') || '';
+            var img = modalCam.querySelector('img');
+            img.src = botao.getAttribute('data-ampliar');
+            img.alt = titulo;
+            modalCam.querySelector('h2').textContent = titulo;
+            modalCam.showModal();
+        });
+    });
+
     /* ---------- Formulário de inscrição ---------- */
     var form = document.getElementById('form-inscricao');
     if (!form) return;
@@ -441,7 +458,15 @@
         });
         selTamanho.addEventListener('change', atualizarResumo);
         form.querySelectorAll('input[name="camiseta_modelo"]').forEach(function (r) {
-            r.addEventListener('change', atualizarResumo);
+            r.addEventListener('change', function () {
+                // Escolher um modelo já é dizer que quer a camiseta
+                if (!queroCam.checked) {
+                    queroCam.checked = true;
+                    queroCam.dispatchEvent(new Event('change'));
+                } else {
+                    atualizarResumo();
+                }
+            });
         });
     }
     if (queroCam) {
