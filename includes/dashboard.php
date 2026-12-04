@@ -184,6 +184,25 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
     ];
 }
 
+/** Loja: número de pedidos pagos e total vendido (centavos). Pendentes, expirados e cancelados ficam de fora. */
+function dash_loja(array $pedidos): array
+{
+    $n = $total = 0;
+    foreach ($pedidos as $p) {
+        if (($p['status'] ?? '') === 'pago') {
+            $n++;
+            $total += (int) round((float) ($p['valor_total'] ?? 0) * 100);
+        }
+    }
+    return ['pedidos' => $n, 'total' => $total];
+}
+
+/** Pedidos da loja pagos (só status e valor_total: nada de CPF ou contato). */
+function dash_pedidos(PDO $pdo): array
+{
+    return $pdo->query("SELECT status, valor_total FROM pedidos WHERE status = 'pago'")->fetchAll();
+}
+
 /** Inscrições de uma modalidade ('geral' = todas), pela categoria; categoria que não existe mais conta como bike. */
 function dash_filtrar(array $inscricoes, array $categorias, string $mod): array
 {

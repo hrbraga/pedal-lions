@@ -117,5 +117,13 @@ confere('aba bike (categoria removida conta como bike)', count(dash_filtrar($ins
 confere('aba geral sem filtro', count(dash_filtrar($ins_m, $cats_m, 'geral')), 4);
 confere('filtro reindexa', array_keys(dash_filtrar($ins_m, $cats_m, 'corrida')), [0]);
 
+// Loja: pedidos pagos e total vendido em centavos (pendente, expirado e cancelado não contam)
+$pl = function (string $status, string $total) {
+    return ['status' => $status, 'valor_total' => $total];
+};
+confere('dashboard: loja soma só pedidos pagos', dash_loja([$pl('pago', '140.00'), $pl('pago', '35.50'), $pl('pendente', '50.00'), $pl('cancelado', '50.00'), $pl('expirado', '50.00')]),
+    ['pedidos' => 2, 'total' => 17550]);
+confere('dashboard: loja sem pedidos', dash_loja([]), ['pedidos' => 0, 'total' => 0]);
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";
 exit($falhas ? 1 : 0);

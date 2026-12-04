@@ -166,7 +166,7 @@ if ($pdo) {
     try {
         $categorias = fin_categorias($pdo);
         $manuais = fin_lancamentos($pdo);
-        $b = fin_balancete($manuais, fin_automaticos(fin_inscricoes_com_pagamento($pdo), slugs_corrida(evento()['categorias'] ?? [])), $de, $ate);
+        $b = fin_balancete($manuais, fin_automaticos(fin_inscricoes_com_pagamento($pdo), slugs_corrida(evento()['categorias'] ?? []), fin_pedidos_pagos($pdo)), $de, $ate);
 
         // Editar: carrega o lançamento no formulário
         $editar = (int) ($_GET['editar'] ?? 0);
@@ -315,10 +315,11 @@ $erro_campo = function (string $campo) use ($erros): string {
             <tr class="adm-balancete__total"><th>Total de saídas</th><th class="num"><?= e(fin_moeda($b['total_saidas'])) ?></th></tr>
             <tr class="adm-balancete__saldo"><th>Saldo</th><th class="num"><?= e(fin_moeda($b['saldo_final'])) ?></th></tr>
         </table>
-        <p class="adm-nota">Automáticos: inscrições, camisetas e taxas pagas, pela data em que o pagamento foi confirmado.
-            A taxa de administração entra e sai (repasse) no mesmo valor. A comissão do fornecedor (camisetas) é o
-            percentual combinado com o fornecedor, fixado na inscrição, só das inscrições pagas, e vale como entrada do clube
-            (modelos marcados como "sem comissão" em Dados do Evento não geram). As tarifas do Mercado Pago (pagamentos antigos,
+        <p class="adm-nota">Automáticos: inscrições, camisetas, taxas e pedidos da loja pagos, pela data em que o pagamento foi confirmado.
+            A taxa de administração entra e sai (repasse) no mesmo valor. A comissão do fornecedor (camisetas das inscrições e itens da loja) é o
+            percentual combinado com o fornecedor, fixado na inscrição ou no pedido, só dos pagos, e vale como entrada do clube
+            (modelos e produtos marcados como "sem comissão" em Dados do Evento não geram). "Loja do evento" é o total dos pedidos
+            pagos; pedido cancelado é reembolsado pelo clube e sai da conta. As tarifas do Mercado Pago (pagamentos antigos,
             de antes do Pix do Sicoob) saem com o valor exato que ele cobrou em cada pagamento aprovado (não inclui os juros
             do parcelamento pagos pelo atleta). Diferente da tela Inscritos, aqui as inscrições pagas e
             depois canceladas continuam (não há reembolso).</p>

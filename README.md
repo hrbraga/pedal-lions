@@ -89,12 +89,26 @@ fica "Não paga (expirada)": a vaga, o CPF e o cupom são liberados.
    **Devoluções:** um Pix devolvido depois da confirmação não é detectado automaticamente; trate à mão no painel (cancele a
    inscrição e ajuste o Financeiro).
 6. **Comissão do fornecedor:** em Dados do Evento → Camiseta, "Comissão do fornecedor (%)" (padrão 10%) e "Gera comissão" por
-   modelo. Aparece no Financeiro como "Comissão do fornecedor (camisetas)".
+   modelo. Aparece no Financeiro como "Comissão do fornecedor" (soma a das camisetas das inscrições e a dos itens da loja).
 - Sem `config/sicoob.php` o site funciona como antes: inscrição pendente sem prazo e confirmação manual no painel.
 - No painel: "Não paga (expirada)", a forma de pagamento ("Pix Sicoob"), o botão "Consultar agora" e alertas como
   "paga sem vaga — devolver o dinheiro" e "pagamento em duplicidade — devolver o dinheiro".
 - Testes: `php tests/sicoob_test.php` e `php tests/pagamento_test.php` (usam um Sicoob falso, sem internet; precisam da extensão GD
   para o QR Code: `php -d extension=gd tests/sicoob_test.php`). No XAMPP local, habilite `extension=gd` no php.ini para o QR aparecer.
+
+## Loja
+- **Abrir a loja:** Painel → Dados do Evento → Loja: marque "Loja aberta" e cadastre os produtos (nome, valor, tamanhos, foto,
+  "gera comissão"). Desligada ou fora do prazo, a loja fica fechada e o link "Loja" some do menu.
+- **Prazo:** a loja fecha sozinha no mesmo prazo da camiseta (Dados do Evento → Camiseta, "vale até o fim do dia");
+  sem prazo de camiseta, fica fechada. Pagamento por Pix do Sicoob, no mesmo prazo de pagamento da inscrição.
+- **Retirada:** quem tem inscrição retira o pedido junto com o kit; quem não tem retira no mesmo dia e local da retirada de kits,
+  com documento e o código do pedido.
+- **Painel → Pedidos:** lista, detalhe, confirmar pagamento à mão e cancelar (o clube reembolsa pedido cancelado).
+- **Relatórios (Pedidos → "Pedido ao fornecedor" e "Lista de retirada"):** o pedido ao fornecedor soma camisetas das inscrições e itens
+  da loja por modelo e tamanho; a lista de retirada junta, por pessoa, o kit e os itens pagos (CSV e impressão).
+- **Tarefa agendada:** o mesmo cron `cron/consultar_pix.php` já confere os Pix dos pedidos e expira os vencidos; nada a configurar.
+- **Financeiro e Dashboard:** pedidos pagos entram no Financeiro como "Loja do evento" (e a comissão em "Comissão do fornecedor")
+  no dia do pagamento; o Dashboard mostra pedidos pagos e, só com a permissão Financeiro, o total vendido.
 
 ## Onde editar
 - `config/evento.php`: datas, valores, rotas, programação, FAQ, contatos.

@@ -143,9 +143,31 @@ $com = fin_automaticos([
     ['status' => 'cancelado', 'pago_em' => '2026-12-06 09:00:00', 'valor_inscricao' => '60.00', 'valor_desconto' => '0', 'valor_taxa' => '0', 'valor_camiseta' => '150.00', 'valor_comissao' => '15.00'],
     ['status' => 'pendente', 'pago_em' => null, 'valor_inscricao' => '60.00', 'valor_desconto' => '0', 'valor_taxa' => '0', 'valor_camiseta' => '130.00', 'valor_comissao' => '13.00'],
 ]);
-confere('financeiro: comissão entra no dia do pagamento', array_values(array_filter($com, function ($l) { return $l['rotulo'] === 'Comissão do fornecedor (camisetas)'; })), [
-    ['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Comissão do fornecedor (camisetas)', 'valor' => 1300, 'qtd' => 1]]);
-confere('financeiro: comissão vem logo depois de Camisetas', array_keys(FIN_AUTO)[3], 'Comissão do fornecedor (camisetas)');
+confere('financeiro: comissão entra no dia do pagamento', array_values(array_filter($com, function ($l) { return $l['rotulo'] === 'Comissão do fornecedor'; })), [
+    ['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Comissão do fornecedor', 'valor' => 1300, 'qtd' => 1]]);
+confere('financeiro: comissão vem logo depois de Camisetas', array_keys(FIN_AUTO)[3], 'Comissão do fornecedor');
+
+// Loja do evento: pedidos pagos entram no dia de pago_em; comissão soma na linha do fornecedor; pendente/cancelado não entram
+$ped = function (string $status, $pago_em, $total, $com) {
+    return ['status' => $status, 'pago_em' => $pago_em, 'valor_total' => $total, 'valor_comissao' => $com];
+};
+$loja = fin_automaticos([], [], [$ped('pago', '2026-12-06 10:00:00', '140.00', '13.00'), $ped('pendente', null, '50.00', '5.00'),
+    $ped('cancelado', '2026-12-06 11:00:00', '50.00', '5.00'), $ped('expirado', null, '50.00', '5.00')]);
+confere('loja: receita e comissão no dia do pagamento', $loja, [
+    ['data' => '2026-12-06', 'tipo' => 'entrada', 'rotulo' => 'Comissão do fornecedor', 'valor' => 1300, 'qtd' => 1],
+    ['data' => '2026-12-06', 'tipo' => 'entrada', 'rotulo' => 'Loja do evento', 'valor' => 14000, 'qtd' => 1]]);
+$misto = fin_automaticos([['status' => 'pago', 'categoria' => 'x', 'pago_em' => '2026-12-06 09:00:00', 'valor_inscricao' => '85.00', 'valor_desconto' => '0',
+    'valor_taxa' => '0', 'valor_camiseta' => '0', 'valor_comissao' => '13.00']], [], [$ped('pago', '2026-12-06 10:00:00', '140.00', '13.00')]);
+confere('loja: comissão da inscrição e do pedido somam no mesmo dia', array_values(array_filter($misto, function ($l) { return $l['rotulo'] === 'Comissão do fornecedor'; })), [
+    ['data' => '2026-12-06', 'tipo' => 'entrada', 'rotulo' => 'Comissão do fornecedor', 'valor' => 2600, 'qtd' => 2]]);
+$bl = fin_balancete([], $loja, '', '');
+confere('loja: balancete descreve pedidos', array_column($bl['linhas'], 'descricao', 'rotulo')['Loja do evento'], '1 pedido');
+confere('loja: balancete soma entradas', $bl['total_entradas'], 15300);
+confere('loja: sem pedidos, nada muda', fin_automaticos([], [], []), []);
+confere('loja: Loja do evento depois da comissão no FIN_AUTO', isset(FIN_AUTO['Loja do evento']) && FIN_AUTO['Loja do evento'] === 'entrada', true);
+confere('nome reservado: Loja do evento', fin_nome_reservado('loja do evento'), true);
+confere('nome reservado: rótulo antigo da comissão', fin_nome_reservado('Comissão do fornecedor (camisetas)'), true);
+confere('nome reservado: rótulo novo da comissão', fin_nome_reservado('comissão do fornecedor'), true);
 
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";
 exit($falhas ? 1 : 0);

@@ -13,7 +13,8 @@ const FIN_AUTO = [
     'Inscrições bike'                       => 'entrada',
     'Inscrições corrida'                    => 'entrada',
     'Camisetas'                             => 'entrada',
-    'Comissão do fornecedor (camisetas)'    => 'entrada',
+    'Comissão do fornecedor'                => 'entrada',
+    'Loja do evento'                        => 'entrada',
     'Inscrições canceladas (sem reembolso)' => 'entrada',
     'Taxa de administração'                 => 'entrada',
     'Repasse da taxa de administração'      => 'saida',
@@ -116,9 +117,11 @@ function fin_validar_lancamento(array $e, array $categorias): array
  * $inscricoes: linhas com status, categoria, pago_em, valor_inscricao, valor_desconto, valor_taxa, valor_camiseta, valor_comissao e
  * tarifa_mp (tarifa cobrada pelo Mercado Pago nos pagamentos aprovados; null se não houver).
  * $slugs_corrida: categorias de corrida (a inscrição paga delas soma em "Inscrições corrida"; o resto, em "Inscrições bike").
+ * $pedidos: pedidos da loja com status, pago_em, valor_total e valor_comissao; só os pagos entram, no dia de pago_em
+ * (receita em "Loja do evento", comissão somada em "Comissão do fornecedor"). Cancelados são reembolsados pelo clube: não entram.
  * Devolve linhas ['data', 'tipo', 'rotulo', 'valor' (centavos), 'qtd'], por data e na ordem de FIN_AUTO.
  */
-function fin_automaticos(array $inscricoes, array $slugs_corrida = []): array
+function fin_automaticos(array $inscricoes, array $slugs_corrida = [], array $pedidos = []): array
 {
     $dias = [];
     $somar = function (string $data, string $rotulo, int $valor) use (&$dias) {
@@ -139,13 +142,21 @@ function fin_automaticos(array $inscricoes, array $slugs_corrida = []): array
         if ($i['status'] === 'pago') {
             $somar($data, in_array($i['categoria'] ?? '', $slugs_corrida, true) ? 'Inscrições corrida' : 'Inscrições bike', $inscricao);
             $somar($data, 'Camisetas', $camiseta);
-            $somar($data, 'Comissão do fornecedor (camisetas)', fin_de_decimal($i['valor_comissao'] ?? 0));
+            $somar($data, 'Comissão do fornecedor', fin_de_decimal($i['valor_comissao'] ?? 0));
         } else {
             $somar($data, 'Inscrições canceladas (sem reembolso)', $inscricao + $camiseta);
         }
         $somar($data, 'Taxa de administração', $taxa);
         $somar($data, 'Repasse da taxa de administração', $taxa);
         $somar($data, 'Tarifas do Mercado Pago', fin_de_decimal($i['tarifa_mp'] ?? 0));
+    }
+    foreach ($pedidos as $p) {
+        if (($p['status'] ?? '') !== 'pago' || empty($p['pago_em'])) {
+            continue;
+        }
+        $data = substr((string) $p['pago_em'], 0, 10);
+        $somar($data, 'Loja do evento', fin_de_decimal($p['valor_total'] ?? 0));
+        $somar($data, 'Comissão do fornecedor', fin_de_decimal($p['valor_comissao'] ?? 0));
     }
     ksort($dias);
     $linhas = [];
@@ -171,7 +182,7 @@ function fin_balancete(array $manuais, array $automaticos, string $de, string $a
     $todas = [];
     foreach ($automaticos as $a) {
         $todas[] = ['data' => $a['data'], 'tipo' => $a['tipo'], 'rotulo' => $a['rotulo'], 'automatico' => true,
-                    'descricao' => $a['qtd'] . ($a['qtd'] > 1 ? ' inscrições' : ' inscrição'), 'valor' => (int) $a['valor'],
+                    'descricao' => $a['qtd'] . ($a['rotulo'] === 'Loja do evento' ? ($a['qtd'] > 1 ? ' pedidos' : ' pedido') : ($a['qtd'] > 1 ? ' inscrições' : ' inscrição')), 'valor' => (int) $a['valor'],
                     'id' => null, 'criado_por' => ''];
     }
     foreach ($manuais as $m) {
@@ -242,8 +253,9 @@ function fin_balancete(array $manuais, array $automaticos, string $de, string $a
 function fin_nome_reservado(string $nome): bool
 {
     $n = mb_strtolower(trim($nome));
-    // "Inscrições" era o rótulo único antes da corrida: continua reservado para não confundir com os automáticos
-    foreach (array_merge(array_keys(FIN_AUTO), ['Inscrições']) as $rotulo) {
+    // "Inscrições" era o rótulo único antes da corrida e "Comissão do fornecedor (camisetas)" o da comissão antes da loja:
+    // continuam reservados para não confundir com os automáticos
+    foreach (array_merge(array_keys(FIN_AUTO), ['Inscrições', 'Comissão do fornecedor (camisetas)']) as $rotulo) {
         if (mb_strtolower($rotulo) === $n) {
             return true;
         }
@@ -297,4 +309,11 @@ function fin_inscricoes_com_pagamento(PDO $pdo): array
     return $pdo->query("SELECT i.codigo, i.status, i.categoria, i.pago_em, i.valor_inscricao, i.valor_desconto, i.valor_taxa, i.valor_camiseta, i.valor_comissao,
                                (SELECT SUM(p.taxa_mp) FROM pagamentos p WHERE p.inscricao_id = i.id AND p.status = 'approved') AS tarifa_mp
                         FROM inscricoes i WHERE i.pago_em IS NOT NULL")->fetchAll();
+}
+
+/** Pedidos da loja pagos (status e pago_em, valor_total e valor_comissao), para fin_automaticos. */
+function fin_pedidos_pagos(PDO $pdo): array
+{
+    return $pdo->query("SELECT codigo, status, pago_em, valor_total, valor_comissao FROM pedidos
+                        WHERE status = 'pago' AND pago_em IS NOT NULL")->fetchAll();
 }

@@ -17,6 +17,7 @@ $vagas_mod = vagas_por_modalidade($ev);
 $r = null;
 $b = null;
 $faixas = null;
+$loja = null; // aba Geral: pedidos pagos da loja e total vendido
 $vagas_geral = []; // aba Geral: vagas de cada modalidade ['bike' => ['limite' => n, 'restantes' => n|null], ...]
 $erro = '';
 try {
@@ -36,8 +37,11 @@ try {
     } elseif ($mod === 'corrida') {
         $faixas = corrida_contagem(dash_filtrar($todas, $categorias, 'corrida'), (string) $ev['data_iso']);
     }
+    if ($mod === 'geral') {
+        $loja = dash_loja(dash_pedidos($pdo));
+    }
     if ($mod === 'geral' && admin_pode('financeiro')) {
-        $b = fin_balancete(fin_lancamentos($pdo), fin_automaticos(fin_inscricoes_com_pagamento($pdo), slugs_corrida(evento()['categorias'] ?? [])), '', '');
+        $b = fin_balancete(fin_lancamentos($pdo), fin_automaticos(fin_inscricoes_com_pagamento($pdo), slugs_corrida(evento()['categorias'] ?? []), fin_pedidos_pagos($pdo)), '', '');
     }
 } catch (Throwable $e) {
     error_log('Pedal Solidário – dashboard: ' . $e->getMessage());
@@ -155,6 +159,10 @@ require __DIR__ . '/_topo.php';
     <?php endif; ?>
     <div class="adm-card"><span>Camisetas</span><strong data-dash="camisetas" data-valor="<?= $r['camisetas']['pagas'] + $r['camisetas']['pendentes'] ?>"><?= dash_n($r['camisetas']['pagas'] + $r['camisetas']['pendentes']) ?></strong>
         <small><?= dash_n($r['camisetas']['pagas']) ?> pagas · <?= dash_n($r['camisetas']['pendentes']) ?> pendentes<?= admin_pode('financeiro') && $r['camisetas']['comissao'] > 0 ? ' · comissão do fornecedor (pagas): ' . e(fin_moeda($r['camisetas']['comissao'])) : '' ?></small></div>
+    <?php if ($loja !== null): ?>
+    <div class="adm-card"><span>Loja</span><strong data-dash="loja-pedidos" data-valor="<?= $loja['pedidos'] ?>"><?= dash_n($loja['pedidos']) ?></strong>
+        <small><?= $loja['pedidos'] === 1 ? 'pedido pago' : 'pedidos pagos' ?><?= admin_pode('financeiro') ? ' · vendido: <span data-dash="loja-total" data-valor="' . $loja['total'] . '">' . e(fin_moeda($loja['total'])) . '</span>' : '' ?></small></div>
+    <?php endif; ?>
     <div class="adm-card"><span>Sem equipe</span><strong data-dash="sem_equipe" data-valor="<?= $r['sem_equipe'] ?>"><?= dash_n($r['sem_equipe']) ?></strong>
         <small>inscritos que não informaram equipe</small></div>
 </section>
