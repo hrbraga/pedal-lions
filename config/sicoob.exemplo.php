@@ -21,6 +21,7 @@
  * senha nova para a chave, que vai em 'senha'):
  *     openssl pkcs12 -legacy -in certificado.pfx -out cert.pem -clcerts -nokeys
  *     openssl pkcs12 -legacy -in certificado.pfx -nocerts -out chave.pem
+ * (num OpenSSL 1.1, antigo, a opção -legacy não existe: rode sem ela)
  * Suba cert.pem e chave.pem para fora da pasta pública e preencha 'certificado_pem' e 'chave_pem'
  * (com os dois preenchidos, 'certificado' é ignorado). Padrão continua sendo o .pfx em 'certificado'.
  * Sem este arquivo o site funciona como antes: não há pagamento por Pix pelo Sicoob.

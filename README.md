@@ -80,6 +80,7 @@ fica "Não paga (expirada)": a vaga, o CPF e o cupom são liberados.
    `openssl pkcs12 -legacy -in certificado.pfx -out cert.pem -clcerts -nokeys` e
    `openssl pkcs12 -legacy -in certificado.pfx -nocerts -out chave.pem`, suba os dois arquivos para a mesma pasta e preencha
    `certificado_pem` e `chave_pem` (em `senha`, a senha escolhida para a chave.pem). Os dois PEM preenchidos valem no lugar do .pfx.
+   Num OpenSSL 1.1 (antigo) a opção `-legacy` não existe: rode os mesmos comandos sem ela.
 3. **Tarefa agendada:** hPanel → Avançado → Cron Jobs → a cada 5 minutos, comando
    `/usr/bin/php /home/<usuario>/public_html/cron/consultar_pix.php >/dev/null 2>&1`
    (o redirecionamento evita um e-mail a cada execução).
