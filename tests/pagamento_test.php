@@ -463,9 +463,16 @@ try {
     $p21 = insc_teste(['cpf' => '90000000041'], 'NOW() + INTERVAL 1 HOUR');
     gerar($p21);
     $g1 = sic_pedidos('GET');
-    pagamento_consultar($pdo, $cfg_sic, linha($p21), [], $site, null);
-    pagamento_consultar($pdo, $cfg_sic, linha($p21), [], $site, null);
+    $n1 = pagamento_consultar($pdo, $cfg_sic, linha($p21), [], $site, null);
+    $res21 = null;
+    $n2 = pagamento_consultar($pdo, $cfg_sic, linha($p21), [], $site, null, $res21);
     confere('consultar: no máximo a cada 10 s', sic_pedidos('GET'), $g1 + 1);
+    confere('consultar: devolve quantas o Sicoob respondeu', [$n1, $n2], [1, 0]);
+    confere('consultar: resumo conta a pulada pelos 10 s', $res21, ['consultadas' => 0, 'recentes' => 1, 'falhas' => 0]);
+    $pdo->exec("UPDATE cobrancas SET consultado_em = NULL WHERE ref_id = $p21 AND origem = 'inscricao'");
+    $res21 = null;
+    $cfg_fora = ['api' => 'http://127.0.0.1:' . PORTA_MORTA, 'auth' => 'http://127.0.0.1:' . PORTA_MORTA . '/token', 'client_id' => 'morto-consulta'] + $cfg_sic;
+    confere('consultar: Sicoob fora do ar → 0 e falha no resumo', [pagamento_consultar($pdo, $cfg_fora, linha($p21), [], $site, null, $res21), $res21['falhas'] ?? null], [0, 1]);
     confere('consultar: consultado_em marcado', !empty(cobs_de($p21)[0]['consultado_em']), true);
 
     // Cobrança já CONCLUIDA no banco, mas a confirmação falhou no meio: a consulta reaplica
@@ -529,7 +536,40 @@ try {
     $outra->query("SELECT RELEASE_LOCK('pedal_solidario_pix_$p27')");
     $outra = null;
     confere('gerar: duas chamadas seguidas criam uma só', [pagamento_gerar_pix($pdo, $cfg_sic, $p27), pagamento_gerar_pix($pdo, $cfg_sic, $p27), count(cobs_de($p27))], [null, null, 1]);
-    confere('gerar: a trava é solta', (int) $pdo->query("SELECT IS_FREE_LOCK('pedal_solidario_pix_$p27')")->fetchColumn(), 1);
+    confere('gerar: a trava é solta', (int) $pdo->query("SELECT IS_FREE_LOCK('pedal_solidario_vagas')")->fetchColumn() === 1
+            && (int) $pdo->query("SELECT IS_FREE_LOCK('pedal_solidario_pix_$p27')")->fetchColumn() === 1, true);
+
+    // ---- Trava de vagas ocupada (outra conexão segurando): o Pix recebido nunca se perde ----
+    $outra = new PDO('mysql:host=' . $cb['host'] . ';dbname=' . $cb['nome'] . ';charset=utf8mb4', $cb['usuario'], $cb['senha']);
+    $outra->query("SELECT GET_LOCK('pedal_solidario_vagas', 0)");
+    // Paga à mão (dinheiro) + Pix pago: duplicidade não depende da trava, o alerta sai na hora
+    $tv1i = insc_teste(['cpf' => '90000000070', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
+    $forma($tv1i, 'dinheiro');
+    $tv1 = cob_extra($tv1i);
+    sic_pagar($tv1);
+    $t0 = microtime(true);
+    confere('trava ocupada: paga + Pix pago → duplicidade sem esperar a trava', [pagamento_cobranca_aplicar($pdo, sic_cob($tv1), [], $site, null), microtime(true) - $t0 < 5], ['duplicidade', true]);
+    confere('trava ocupada: alerta de duplicidade gravado e cobrança CONCLUIDA', [str_contains((string) linha($tv1i)['pagamento_alerta'], 'duplicidade — devolver o dinheiro (Sicoob ' . $tv1), cob_db($tv1)['status'] ?? null], [true, 'CONCLUIDA']);
+    // Expirada + Pix pago no último minuto: sem a trava (10 s) a confirmação falha, mas a cobrança continua ATIVA no banco
+    $tv2i = insc_teste(['cpf' => '90000000071'], 'NOW() + INTERVAL 1 HOUR');
+    $tv2 = gerar($tv2i);
+    sic_pagar($tv2);
+    $pdo->exec("UPDATE inscricoes SET expira_em = NOW() - INTERVAL 1 MINUTE WHERE id = $tv2i");
+    $pdo->exec("UPDATE cobrancas SET expira_em = NOW() - INTERVAL 1 MINUTE WHERE txid = '$tv2'");
+    inscricoes_expirar($pdo);
+    $erro_trava = null;
+    try {
+        pagamento_consultar_cobranca($pdo, $cfg_sic, $tv2, [], $site, null);
+    } catch (RuntimeException $e) {
+        $erro_trava = $e->getMessage();
+    }
+    confere('trava ocupada: expirada paga não confirma agora (lança)', $erro_trava, 'trava de vagas indisponível');
+    confere('trava ocupada: cobrança continua ATIVA (não some das consultas)', [cob_db($tv2)['status'] ?? null, status_de($tv2i)], ['ATIVA', 'expirado']);
+    $outra->query("SELECT RELEASE_LOCK('pedal_solidario_vagas')");
+    $outra = null;
+    $pdo->exec("UPDATE cobrancas SET consultado_em = NULL WHERE txid = '$tv2'"); // passa dos 10 s
+    pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
+    confere('trava livre de novo: o cron confirma a expirada paga', [status_de($tv2i), linha($tv2i)['pagamento_txid'], cob_db($tv2)['status'] ?? null], ['pago', $tv2, 'CONCLUIDA']);
 
     // Cron: sem página aberta, a consulta das pendentes confirma (pendente e expirada há pouco)
     $p28 = insc_teste(['cpf' => '90000000051'], 'NOW() + INTERVAL 1 HOUR');
@@ -548,6 +588,11 @@ try {
     $g2 = sic_pedidos('GET');
     pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
     confere('cron: rodar de novo logo em seguida não consulta de novo', sic_pedidos('GET'), $g2);
+    // Paga e reaberta no painel (volta a pendente com o txid antigo): a cobrança que quitou não é consultada para sempre
+    $pdo->exec("UPDATE inscricoes SET status = 'pendente', pago_em = NULL, expira_em = NULL, pagamento_forma = NULL WHERE id = $p28");
+    $pdo->exec("UPDATE cobrancas SET consultado_em = NULL WHERE txid = '$t28'");
+    pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
+    confere('cron: reaberta não consulta a cobrança que já quitou', cob_db($t28)['consultado_em'], null);
 
     // ---- Pix de teste do painel (R$ 0,01, origem 'pedido', ref_id 0): nunca mexe em inscrição ----
     $tt = 'TSTPG' . substr(sicoob_txid(), 0, 27);
@@ -610,6 +655,20 @@ try {
     $p34 = insc_teste(['cpf' => '90000000054', 'status' => 'pago']);
     $pdo->prepare("INSERT INTO pagamentos (inscricao_id, mp_id, metodo, status, valor) VALUES (:id, 'TSTPG-MP-1', 'pix', 'approved', 130.00)")->execute([':id' => $p34]);
     confere('excluir inscrição com pagamento do Mercado Pago (histórico) é recusado', is_string(pagamento_motivo_nao_excluir($pdo, linha($p34))), true);
+    // Expirada com Pix vencido há pouco e ainda ATIVO: só depois de conferir no Sicoob (passado o vencimento) ou de 48 h
+    $p35 = insc_teste(['cpf' => '90000000056'], 'NOW() + INTERVAL 1 HOUR');
+    $t35 = gerar($p35);
+    $pdo->exec("UPDATE inscricoes SET expira_em = NOW() - INTERVAL 10 MINUTE WHERE id = $p35");
+    $pdo->exec("UPDATE cobrancas SET expira_em = NOW() - INTERVAL 10 MINUTE, consultado_em = NULL WHERE txid = '$t35'");
+    inscricoes_expirar($pdo);
+    $m35 = pagamento_motivo_nao_excluir($pdo, linha($p35));
+    confere('excluir expirada com Pix vencido há pouco e não conferido é recusado', [is_string($m35), str_contains((string) $m35, 'Consultar agora')], [true, true]);
+    $pdo->exec("UPDATE cobrancas SET consultado_em = expira_em + INTERVAL 1 MINUTE WHERE txid = '$t35'");
+    confere('excluir: conferido logo no vencimento ainda é recusado', is_string(pagamento_motivo_nao_excluir($pdo, linha($p35))), true);
+    $pdo->exec("UPDATE cobrancas SET consultado_em = NOW() WHERE txid = '$t35'");
+    confere('excluir: conferido no Sicoob depois do vencimento pode', pagamento_motivo_nao_excluir($pdo, linha($p35)), null);
+    $pdo->exec("UPDATE cobrancas SET expira_em = NOW() - INTERVAL 49 HOUR, consultado_em = NULL WHERE txid = '$t35'");
+    confere('excluir: Pix vencido há mais de 48 h pode', pagamento_motivo_nao_excluir($pdo, linha($p35)), null);
     // ---- Páginas públicas, com o site de pé (php -S) e o Sicoob falso ----
     $pe = insc_teste(['cpf' => '90000000060'], 'NOW() + INTERVAL 1 HOUR');
     $te = gerar($pe);

@@ -30,7 +30,8 @@ function pagamento_tem_vaga(PDO $pdo, int $vagas, string $mod = 'bike'): bool
 
 /**
  * Por que esta inscrição não pode ser excluída (null = pode): ainda dentro do prazo do Pix (o atleta pode pagar
- * pelo QR-Code do e-mail) ou já tem pagamento registrado (Pix pago no Sicoob ou histórico do Mercado Pago).
+ * pelo QR-Code do e-mail), Pix vencido há menos de 48 h ainda ATIVO e não conferido depois do vencimento (o Sicoob
+ * pode ter recebido no último segundo) ou já tem pagamento registrado (Pix pago no Sicoob ou histórico do Mercado Pago).
  * Excluir faria o dinheiro chegar sem dono.
  */
 function pagamento_motivo_nao_excluir(PDO $pdo, array $insc): ?string
@@ -48,6 +49,17 @@ function pagamento_motivo_nao_excluir(PDO $pdo, array $insc): ?string
     if (($insc['status'] ?? '') === 'pendente' && !empty($insc['expira_em']) && strtotime((string) $insc['expira_em']) > time()) {
         return 'Esta inscrição ainda pode ser paga pelo Pix até ' . date('d/m \à\s H\hi', strtotime((string) $insc['expira_em']))
             . '. Use Cancelar ou aguarde o prazo.';
+    }
+    // Pix vencido há menos de 48 h e ainda não conferido depois do vencimento: um Pix pago no último segundo só aparece
+    // na próxima consulta (o Sicoob não avisa). Depois de uma consulta passados 2 min do vencimento (cron ou "Consultar
+    // agora") a cobrança que continua ATIVA não recebe mais nada.
+    $st = $pdo->prepare("SELECT COUNT(*) FROM cobrancas WHERE origem = 'inscricao' AND ref_id = :id AND status = 'ATIVA'
+                           AND (expira_em IS NULL OR (expira_em > NOW() - INTERVAL 48 HOUR
+                                AND (consultado_em IS NULL OR consultado_em < expira_em + INTERVAL 2 MINUTE)))");
+    $st->execute([':id' => (int) $insc['id']]);
+    if ((int) $st->fetchColumn() > 0) {
+        return 'Esta inscrição tem Pix do Sicoob vencido há pouco e ainda não conferido. Use "Consultar agora" '
+            . '(ou aguarde a tarefa agendada) antes de excluir.';
     }
     return null;
 }
@@ -245,13 +257,17 @@ function pagamento_cobranca_registrar(PDO $pdo, string $txid, string $status, ar
  * A inscrição é achada pela linha de cobrancas (origem 'inscricao'); txid desconhecido ou de pedido da loja não mexe em inscrição.
  * Devolve: pago, pago_atrasado, sem_vaga, duplicidade, vinculado, repetido, estornado, valor_divergente, desconhecido ou atualizado.
  * $vagas = limite de cada modalidade, de vagas_por_modalidade() (ausente ou 0 = sem limite). Lança só se o banco falhar
- * ou a trava de vagas não vier (a próxima consulta tenta de novo).
+ * ou a trava de vagas não vier.
+ * Pix recebido nunca se perde: o status CONCLUIDA só é gravado na mesma transação que decide o destino do dinheiro
+ * (quitar, ligar ou alertar). Se algo falhar antes, a cobrança continua ATIVA no banco e a próxima consulta (página,
+ * cron ou "Consultar agora") tenta de novo. A trava de vagas só é pedida para pendente/expirada: duplicidade numa
+ * inscrição paga ou cancelada é decidida sem ela.
  */
 function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $site, ?array $cfg_email): string
 {
     require_once __DIR__ . '/email_pagamento.php';
     $txid = (string) ($cob['txid'] ?? '');
-    $st = $pdo->prepare("SELECT c.origem, i.id, i.valor_total, i.pagamento_txid FROM cobrancas c
+    $st = $pdo->prepare("SELECT c.origem, i.id, i.status, i.valor_total, i.pagamento_txid FROM cobrancas c
                          LEFT JOIN inscricoes i ON c.origem = 'inscricao' AND i.id = c.ref_id
                          WHERE c.txid = :t");
     $st->execute([':t' => $txid]);
@@ -271,7 +287,6 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
         }
         $valor_pago = round($valor_pago, 2);
     }
-    pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
 
     $devolvido = false;
     foreach ($pix as $p) {
@@ -280,25 +295,33 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
         }
     }
     if ($devolvido) {
-        if ((string) $insc['pagamento_txid'] !== $txid) {
-            return 'atualizado';
+        $resultado = 'atualizado';
+        if ((string) $insc['pagamento_txid'] === $txid) {
+            pagamento_alertar($pdo, $id, 'estornado no Sicoob');
+            $resultado = 'estornado';
         }
-        pagamento_alertar($pdo, $id, 'estornado no Sicoob');
-        return 'estornado';
+        pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
+        return $resultado;
     }
     if ($status !== 'CONCLUIDA') {
+        pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
         return 'atualizado';
     }
     if (abs((float) $valor_pago - (float) $insc['valor_total']) > 0.004) {
         error_log('Pedal Solidário – cobrança ' . $txid . ' paga com valor ' . ($valor_pago ?? '?') . ' diferente do total ' . $insc['valor_total']);
-        pagamento_alertar($pdo, $id, 'pagamento com valor diferente — conferir no Sicoob (' . $txid . ')');
+        pagamento_alertar($pdo, $id, 'pagamento com valor diferente — conferir no Sicoob (' . $txid . ')'); // alerta antes de marcar paga
+        pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
         return 'valor_divergente';
     }
 
-    // Uma confirmação por vez: a trava de vagas (a expirada pode voltar a ocupar vaga) e a linha travada
-    $trava = travar_vagas($pdo);
-    if (!$trava) {
-        throw new RuntimeException('trava de vagas indisponível');
+    // Uma confirmação por vez: a trava de vagas (a expirada pode voltar a ocupar vaga) e a linha travada.
+    // Paga ou cancelada não muda vaga: decide sem a trava (o alerta de duplicidade não depende dela).
+    $trava = false;
+    if (in_array((string) $insc['status'], ['pendente', 'expirado'], true)) {
+        $trava = travar_vagas($pdo);
+        if (!$trava) {
+            throw new RuntimeException('trava de vagas indisponível');
+        }
     }
     $resultado = 'repetido';
     $atual = [];
@@ -314,6 +337,10 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
             $quitar->execute([':t' => $txid, ':id' => $id]);
             $resultado = 'pago';
         } elseif ($atual['status'] === 'expirado') {
+            if (!$trava) {
+                // Expirou entre a leitura e a transação: sem a trava não dá para contar vagas; a próxima consulta decide
+                throw new RuntimeException('inscrição expirou durante a confirmação; tentar de novo');
+            }
             // Vagas contadas sem esta inscrição; o dinheiro entrou, então ela fica paga de qualquer jeito
             $mod  = modalidade_da_categoria((string) $atual['categoria']);
             $cabe = pagamento_tem_vaga($pdo, (int) ($vagas[$mod] ?? 0), $mod) && !pagamento_cpf_ativo($pdo, (string) $atual['cpf'], $id);
@@ -333,6 +360,8 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
             pagamento_alertar($pdo, $id, 'pagamento em duplicidade — devolver o dinheiro (Sicoob ' . $txid . ')');
             $resultado = 'duplicidade';
         }
+        // CONCLUIDA junto com a decisão: ou as duas coisas ficam gravadas, ou nenhuma (e a cobrança volta a ser consultada)
+        pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
@@ -396,20 +425,25 @@ function pagamento_cancelar_pix_pendentes(PDO $pdo, ?array $cfg, int $inscricao_
 /**
  * Consulta uma cobrança no Sicoob e aplica o resultado, no máximo uma vez a cada 10 s por cobrança (consultado_em é
  * marcado antes de chamar a API: se outra aba ou o cron perguntou há pouco, não faz nada). Cobranças removidas ou
- * canceladas não são consultadas. Devolve o resultado de pagamento_cobranca_aplicar ou null (não consultou ou a API falhou).
+ * canceladas não são consultadas. Devolve o resultado de pagamento_cobranca_aplicar ou null (não consultou ou a API falhou);
+ * em $motivo fica o porquê do null: 'recente' (consultada há menos de 10 s) ou 'falha' (o Sicoob não respondeu).
  */
-function pagamento_consultar_cobranca(PDO $pdo, array $cfg, string $txid, array $vagas, string $site, ?array $cfg_email): ?string
+function pagamento_consultar_cobranca(PDO $pdo, array $cfg, string $txid, array $vagas, string $site, ?array $cfg_email,
+                                      ?string &$motivo = null): ?string
 {
+    $motivo = null;
     $marca = $pdo->prepare("UPDATE cobrancas SET consultado_em = NOW()
                             WHERE txid = :t AND status IN ('ATIVA', 'CONCLUIDA')
                               AND (consultado_em IS NULL OR consultado_em < NOW() - INTERVAL 10 SECOND)");
     $marca->execute([':t' => $txid]);
     if ($marca->rowCount() === 0) {
+        $motivo = 'recente';
         return null;
     }
     $r = sicoob_consultar_cob($cfg, $txid);
     if ($r['http'] !== 200 || !is_array($r['dados'])) {
         error_log('Pedal Solidário – consulta da cobrança ' . $txid . ': ' . ($r['erro'] ?? '?'));
+        $motivo = 'falha';
         return null;
     }
     return pagamento_cobranca_aplicar($pdo, ['txid' => $txid] + $r['dados'], $vagas, $site, $cfg_email);
@@ -423,8 +457,11 @@ function pagamento_consultar_cobranca(PDO $pdo, array $cfg, string $txid, array 
  * - paga à mão como "Pix Sicoob" ainda sem cobrança ligada: as ATIVAS e as CONCLUIDAS (para ligar);
  * - outras (paga, cancelada): as ATIVAS que sobraram (o cancelamento pode ter falhado), para um Pix pago depois
  *   virar alerta de duplicidade.
+ * Devolve quantas cobranças o Sicoob respondeu (0 = nenhuma consultada). Em $resumo, se pedido:
+ * ['consultadas' => n, 'recentes' => puladas pelo limite de 10 s, 'falhas' => o Sicoob não respondeu].
  */
-function pagamento_consultar(PDO $pdo, array $cfg, array $insc, array $vagas, string $site, ?array $cfg_email): void
+function pagamento_consultar(PDO $pdo, array $cfg, array $insc, array $vagas, string $site, ?array $cfg_email,
+                             ?array &$resumo = null): int
 {
     $status = (string) ($insc['status'] ?? '');
     $pix_manual = $status === 'pago' && (string) ($insc['pagamento_txid'] ?? '') === ''
@@ -434,15 +471,26 @@ function pagamento_consultar(PDO $pdo, array $cfg, array $insc, array $vagas, st
                            AND (status = 'ATIVA' OR (:concl = 1 AND status = 'CONCLUIDA'))
                          ORDER BY id");
     $st->execute([':id' => (int) $insc['id'], ':concl' => $com_concluidas ? 1 : 0]);
+    $resumo = ['consultadas' => 0, 'recentes' => 0, 'falhas' => 0];
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $txid) {
-        pagamento_consultar_cobranca($pdo, $cfg, (string) $txid, $vagas, $site, $cfg_email);
+        $motivo = null;
+        $r = pagamento_consultar_cobranca($pdo, $cfg, (string) $txid, $vagas, $site, $cfg_email, $motivo);
+        if ($r !== null) {
+            $resumo['consultadas']++;
+        } elseif ($motivo === 'recente') {
+            $resumo['recentes']++;
+        } else {
+            $resumo['falhas']++;
+        }
     }
+    return $resumo['consultadas'];
 }
 
 /**
  * Para o cron: consulta as cobranças que ainda podem receber um Pix sem ninguém com a página aberta — toda cobrança
  * ATIVA (vencida há no máximo 48 h) e as ATIVAS/CONCLUIDAS ainda não aplicadas de inscrições pendentes ou expiradas
- * nas últimas 48 h. Cada uma passa pelo mesmo limite de 10 s. Um erro numa cobrança não para as outras.
+ * nas últimas 48 h (a CONCLUIDA que já quitou a inscrição fica de fora: reaberta no painel, ela seria consultada
+ * para sempre). Cada uma passa pelo mesmo limite de 10 s. Um erro numa cobrança não para as outras.
  * Devolve ['consultadas' => quantas o Sicoob respondeu (e foram aplicadas), 'pagas' => quantas inscrições viraram pagas].
  */
 function pagamento_consultar_pendentes(PDO $pdo, array $cfg, array $vagas, string $site, ?array $cfg_email): array
@@ -450,7 +498,8 @@ function pagamento_consultar_pendentes(PDO $pdo, array $cfg, array $vagas, strin
     $st = $pdo->query("SELECT c.txid FROM cobrancas c JOIN inscricoes i ON i.id = c.ref_id
                        WHERE c.origem = 'inscricao' AND (
                              (c.status = 'ATIVA' AND (c.expira_em IS NULL OR c.expira_em > NOW() - INTERVAL 48 HOUR))
-                          OR (c.status IN ('ATIVA', 'CONCLUIDA') AND (i.status = 'pendente'
+                          OR ((c.status = 'ATIVA' OR (c.status = 'CONCLUIDA' AND NOT (c.txid <=> i.pagamento_txid)))
+                              AND (i.status = 'pendente'
                               OR (i.status = 'expirado' AND i.expira_em > NOW() - INTERVAL 48 HOUR))))
                        ORDER BY c.id");
     $res = ['consultadas' => 0, 'pagas' => 0];

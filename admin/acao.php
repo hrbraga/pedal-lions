@@ -164,13 +164,20 @@ try {
                 flash('erro', 'Pagamento online não configurado (config/sicoob.php).');
                 break;
             }
-            pagamento_consultar($pdo, $cfg_sic, $insc, vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());
+            $resumo = null;
+            $consultadas = pagamento_consultar($pdo, $cfg_sic, $insc, vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config(), $resumo);
             $st->execute([':id' => $id]);
             $depois = $st->fetch();
             if ((string) $depois['pagamento_alerta'] !== (string) $insc['pagamento_alerta'] && (string) $depois['pagamento_alerta'] !== '') {
                 flash('erro', 'Conferido no Sicoob: ' . $depois['pagamento_alerta'] . '.');
             } elseif ($depois['status'] !== $insc['status'] || (string) $depois['pagamento_txid'] !== (string) $insc['pagamento_txid']) {
                 flash('ok', 'Conferido no Sicoob: pagamento encontrado e aplicado.');
+            } elseif ($consultadas === 0 && $resumo['falhas'] > 0) {
+                flash('erro', 'Não foi possível consultar o Sicoob agora. Tente de novo em instantes.');
+            } elseif ($consultadas === 0 && $resumo['recentes'] > 0) {
+                flash('erro', 'O Pix desta inscrição foi consultado há menos de 10 s — aguarde e tente de novo.');
+            } elseif ($consultadas === 0) {
+                flash('ok', 'Esta inscrição não tem Pix do Sicoob aguardando confirmação.');
             } else {
                 flash('ok', 'Conferido no Sicoob: nenhum Pix pago.');
             }
@@ -179,9 +186,10 @@ try {
         default:
             flash('erro', 'Ação inválida.');
     }
-} catch (PDOException $e) {
+} catch (Throwable $e) {
+    // Banco fora do ar ou trava de vagas ocupada (RuntimeException da confirmação do Pix): mensagem amigável, sem página de erro
     error_log('Pedal Solidário – erro na ação do painel: ' . $e->getMessage());
-    flash('erro', 'Não foi possível concluir a ação.' . (banco_debug() ? ' ' . $e->getMessage() : ''));
+    flash('erro', 'Não foi possível concluir a ação agora. Tente de novo em instantes.' . (banco_debug() ? ' ' . $e->getMessage() : ''));
 }
 
 header('Location: ' . $voltar);
