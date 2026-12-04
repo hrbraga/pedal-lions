@@ -144,7 +144,38 @@ function restaurar_config(): void
     $orig_em === null ? @unlink($arq_em) : file_put_contents($arq_em, $orig_em);
     @unlink($copia_cfg);
 }
-register_shutdown_function('restaurar_config');
+$proc_sic = $proc_site = null;
+/** Limpa tudo o que o teste deixa (banco, config, servidores). Idempotente; roda também em erro fatal ou exit. */
+function encerrar(): void
+{
+    global $proc_sic, $proc_site;
+    static $feito = false;
+    if ($feito) {
+        return;
+    }
+    $feito = true;
+    try {
+        limpar();
+    } catch (Throwable $e) {
+        try {
+            global $pdo;
+            $pdo = db(); // conexão perdida: abre de novo
+            limpar();
+        } catch (Throwable $e2) {
+            echo "(limpeza do banco falhou: " . $e2->getMessage() . ")
+";
+        }
+    }
+    if ($proc_sic) {
+        mp_falso_parar($proc_sic, PORTA_SICOOB);
+    }
+    if ($proc_site) {
+        mp_falso_parar($proc_site, PORTA_SITE);
+    }
+    @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
+    restaurar_config();
+}
+register_shutdown_function('encerrar');
 escrever_sic($cfg_sic);
 file_put_contents($arq_em, "<?php return ['host' => '127.0.0.1', 'porta' => 25268, 'seguranca' => '', 'usuario' => 'contato@exemplo.test', 'senha' => 'x'];\n");
 @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
@@ -182,7 +213,7 @@ try {
     $n0 = pedidos_teste();
     [$http, $html] = enviar_loja(['csrf' => 'x', 'nome' => 'Teste LojaPag Fechada', 'cpf' => cpf_de('710000001'), 'email' => 'a@t.test',
         'linhas' => [['tipo' => 'produto', 'slug' => 'bandana', 'tamanho' => '', 'qtd' => '1']]], '');
-    confere('fechada: POST não cria pedido', [$http, pedidos_teste()], [200, $n0]);
+    confere('fechada: POST não cria pedido e mostra o motivo', [$http, pedidos_teste(), str_contains($html, 'As vendas da loja terminaram em')], [200, $n0, true]);
 
     // ---- Compra ----
     evento_teste(true, $amanha);
@@ -212,7 +243,7 @@ try {
     confere('isca: recusa silenciosa, nada gravado', pedidos_teste(), 0);
     // vazio
     $vazio = $base;
-    $vazio['linhas'] = array_map(fn ($l) => ['qtd' => '0'] + $l, $linhas);
+    $vazio['linhas'] = $linhas;
     foreach ($vazio['linhas'] as &$l) {
         $l['qtd'] = '0';
     }
@@ -311,11 +342,7 @@ try {
     confere('js: endereços vêm do modal, com os da inscrição por padrão', [str_contains($js, 'dataset.statusUrl'), str_contains($js, 'dataset.pixUrl'),
         str_contains($js, "'pagamento_status.php'"), str_contains($js, "'pagamento_pix.php'")], [true, true, true, true]);
 } finally {
-    limpar();
-    mp_falso_parar($proc_sic, PORTA_SICOOB);
-    mp_falso_parar($proc_site, PORTA_SITE);
-    @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
-    restaurar_config();
+    encerrar();
 }
 
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";
