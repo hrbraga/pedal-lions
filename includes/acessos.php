@@ -8,6 +8,7 @@
 const ACESSO_PAGINAS = [
     'dashboard' => ['rotulo' => 'Dashboard', 'url' => 'dashboard.php'],
     'inscritos' => ['rotulo' => 'Inscritos', 'url' => 'painel.php'],
+    'pedidos'   => ['rotulo' => 'Pedidos', 'url' => 'pedidos.php'],
     'cupons'    => ['rotulo' => 'Cupons', 'url' => 'cupons.php'],
     'dados'     => ['rotulo' => 'Dados do Evento', 'url' => 'dados.php'],
     'financeiro' => ['rotulo' => 'Financeiro', 'url' => 'financeiro.php'],

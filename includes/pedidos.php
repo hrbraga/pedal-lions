@@ -398,3 +398,127 @@ function pedido_consultar(PDO $pdo, array $cfg, array $pedido, string $site, ?ar
     }
     return $resumo['consultadas'];
 }
+
+/* ---------- Painel: filtros da lista e ações sobre o pedido ---------- */
+
+/** Situações do pedido e seus rótulos (filtro e selo no painel). */
+const PEDIDO_STATUS_ROTULOS = ['pendente' => 'Pendente', 'pago' => 'Pago', 'cancelado' => 'Cancelado', 'expirado' => 'Expirado'];
+
+/**
+ * Filtros da lista de pedidos: busca por nome, e-mail, código ou CPF (só dígitos) e situação.
+ * Devolve [cláusula WHERE ('' sem filtro), parâmetros, valores normalizados].
+ */
+function pedidos_filtros(array $get): array
+{
+    $q = mb_substr(trim((string) ($get['q'] ?? '')), 0, 100);
+    $status = (string) ($get['status'] ?? '');
+    if (!isset(PEDIDO_STATUS_ROTULOS[$status])) {
+        $status = '';
+    }
+    $onde = [];
+    $params = [];
+    if ($q !== '') {
+        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+        $partes = ['nome LIKE :q1', 'email LIKE :q2', 'codigo LIKE :q3'];
+        $params += [':q1' => $like, ':q2' => $like, ':q3' => $like];
+        $digitos = so_digitos($q);
+        if ($digitos !== '') {
+            $partes[] = 'cpf LIKE :q4';
+            $params[':q4'] = '%' . $digitos . '%';
+        }
+        $onde[] = '(' . implode(' OR ', $partes) . ')';
+    }
+    if ($status !== '') {
+        $onde[] = 'status = :status';
+        $params[':status'] = $status;
+    }
+    return [$onde ? 'WHERE ' . implode(' AND ', $onde) : '', $params, ['q' => $q, 'status' => $status]];
+}
+
+/**
+ * Por que o pedido não pode ser excluído (texto para o painel), ou null se pode. Mesmas regras da inscrição: pedido já
+ * pago, Pix pago no Sicoob, ainda dentro do prazo, ou Pix ATIVO vencido há menos de 48 h (um Pix pago no último minuto
+ * só aparece numa consulta). Só as cobranças deste pedido contam (nunca as antigas com ref_id = 0).
+ */
+function pedido_motivo_nao_excluir(PDO $pdo, array $pedido): ?string
+{
+    $id = (int) $pedido['id'];
+    if (($pedido['status'] ?? '') === 'pago' || !empty($pedido['pago_em'])) {
+        return 'Este pedido já foi pago e não pode ser excluído (o valor está no financeiro). Use Cancelar.';
+    }
+    $st = $pdo->prepare("SELECT COUNT(*) FROM cobrancas WHERE origem = 'pedido' AND ref_id = :id AND status = 'CONCLUIDA'");
+    $st->execute([':id' => $id]);
+    if ((int) $st->fetchColumn() > 0) {
+        return 'Este pedido tem Pix pago no Sicoob e não pode ser excluído. Use Cancelar.';
+    }
+    if (($pedido['status'] ?? '') === 'pendente' && !empty($pedido['expira_em']) && strtotime((string) $pedido['expira_em']) > time()) {
+        return 'Este pedido ainda pode ser pago pelo Pix até ' . date('d/m \à\s H\hi', strtotime((string) $pedido['expira_em']))
+            . '. Use Cancelar ou aguarde o prazo.';
+    }
+    $st = $pdo->prepare("SELECT COUNT(*) FROM cobrancas WHERE origem = 'pedido' AND ref_id = :id AND status = 'ATIVA'
+                           AND (expira_em IS NULL OR expira_em > NOW() - INTERVAL 48 HOUR)");
+    $st->execute([':id' => $id]);
+    if ((int) $st->fetchColumn() > 0) {
+        return 'Este pedido tem Pix do Sicoob vencido há menos de 48 h, que ainda pode ter sido pago no último minuto. '
+            . 'Use "Consultar agora" para conferir e Cancelar em vez de excluir.';
+    }
+    return null;
+}
+
+/**
+ * Marca o pedido como pago à mão (forma de PAGAMENTO_FORMAS) e cancela o Pix ativo do Sicoob. Não manda e-mail
+ * (quem chama decide). Devolve null se marcou, ou o motivo de não ter marcado.
+ */
+function pedido_pagar_manual(PDO $pdo, int $id, string $forma, string $site, ?array $cfg_email, ?array $cfg_sicoob): ?string
+{
+    if (!isset(PAGAMENTO_FORMAS[$forma])) {
+        return 'Escolha a forma de pagamento.';
+    }
+    // Condicional no UPDATE: dois cliques ao mesmo tempo marcam uma vez só
+    $st = $pdo->prepare("UPDATE pedidos SET status = 'pago', pago_em = COALESCE(pago_em, NOW()), pagamento_forma = :f
+                         WHERE id = :id AND status <> 'pago'");
+    $st->execute([':f' => $forma, ':id' => $id]);
+    if ($st->rowCount() === 0) {
+        return 'Pedido não encontrado ou já pago.';
+    }
+    // Pagou por fora: o Pix do site deixa de valer (se já tinha sido pago, é aplicado e vira alerta de duplicidade)
+    pedido_cancelar_pix_pendentes($pdo, $cfg_sicoob, $id, '', $site, $cfg_email);
+    return null;
+}
+
+/** Cancela o pedido (mesmo já pago: a devolução é feita pela organização) e o Pix ativo. null = cancelou. */
+function pedido_cancelar(PDO $pdo, int $id, string $site, ?array $cfg_email, ?array $cfg_sicoob): ?string
+{
+    $st = $pdo->prepare("UPDATE pedidos SET status = 'cancelado' WHERE id = :id AND status <> 'cancelado'");
+    $st->execute([':id' => $id]);
+    if ($st->rowCount() === 0) {
+        return 'Pedido não encontrado ou já cancelado.';
+    }
+    pedido_cancelar_pix_pendentes($pdo, $cfg_sicoob, $id, '', $site, $cfg_email);
+    return null;
+}
+
+/** Exclui o pedido, os itens e as cobranças dele, se pedido_motivo_nao_excluir permitir. null = excluiu. */
+function pedido_excluir(PDO $pdo, int $id): ?string
+{
+    $st = $pdo->prepare('SELECT * FROM pedidos WHERE id = :id');
+    $st->execute([':id' => $id]);
+    $ped = $st->fetch();
+    if (!$ped) {
+        return 'Pedido não encontrado.';
+    }
+    if ($motivo = pedido_motivo_nao_excluir($pdo, $ped)) {
+        return $motivo;
+    }
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("DELETE FROM cobrancas WHERE origem = 'pedido' AND ref_id = :id")->execute([':id' => $id]);
+        $pdo->prepare('DELETE FROM pedido_itens WHERE pedido_id = :id')->execute([':id' => $id]);
+        $pdo->prepare('DELETE FROM pedidos WHERE id = :id')->execute([':id' => $id]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    return null;
+}

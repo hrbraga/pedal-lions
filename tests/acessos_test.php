@@ -32,6 +32,13 @@ confere('início sem páginas', acesso_inicio(false, []), 'conta.php');
 // Exportar CSV é um download, não uma página: não pode ser a página inicial (evita baixar arquivo no login e laço de redirecionamento)
 confere('início só com Exportar CSV', acesso_inicio(false, ['exportar']), 'conta.php');
 confere('início com Exportar e Cupons', acesso_inicio(false, ['exportar', 'cupons']), 'cupons.php');
+// Página Pedidos (loja): logo depois de Inscritos; quem tem acesso parcial sem ela não entra, o acesso total sim
+confere('pedidos: logo depois de Inscritos no menu', array_slice(array_keys(ACESSO_PAGINAS), 1, 2), ['inscritos', 'pedidos']);
+confere('pedidos: rótulo e página', [ACESSO_PAGINAS['pedidos']['rotulo'] ?? null, ACESSO_PAGINAS['pedidos']['url'] ?? null], ['Pedidos', 'pedidos.php']);
+confere('pedidos: acesso parcial sem a página não entra', acesso_pode(false, ['inscritos', 'cupons'], 'pedidos'), false);
+confere('pedidos: acesso parcial com a página entra', acesso_pode(false, ['pedidos'], 'pedidos'), true);
+confere('pedidos: acesso total entra', acesso_pode(true, [], 'pedidos'), true);
+confere('pedidos: grava e lê', acesso_paginas_ler(acesso_paginas_texto(['pedidos', 'inscritos'])), ['inscritos', 'pedidos']);
 confere('descrição total', acesso_descricao(true, ['cupons']), 'Acesso total');
 confere('descrição lista', acesso_descricao(false, ['dados', 'inscritos']), 'Inscritos, Dados do Evento');
 confere('descrição vazia', acesso_descricao(false, []), 'Nenhuma página');
