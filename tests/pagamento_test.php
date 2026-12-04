@@ -597,34 +597,6 @@ try {
     pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
     confere('cron: reaberta não consulta a cobrança que já quitou', cob_db($t28)['consultado_em'], null);
 
-    // ---- Pix de teste do painel (R$ 0,01, origem 'pedido', ref_id 0): nunca mexe em inscrição ----
-    $tt = 'TSTPG' . substr(sicoob_txid(), 0, 27);
-    $r = pagamento_pix_teste_criar($pdo, $cfg_sic, '52998224725', 'Admin Teste', $tt);
-    confere('pix teste: criado', is_array($r) ? $r['txid'] : $r, $tt);
-    $ct = cob_db($tt);
-    confere('pix teste: linha', [$ct['origem'] ?? null, (int) ($ct['ref_id'] ?? -1), $ct['valor'] ?? null, $ct['status'] ?? null], ['pedido', 0, '0.01', 'ATIVA']);
-    confere('pix teste: QR e copia e cola', [!empty($ct['qr_base64']), !empty($ct['copia_cola'])], [true, true]);
-    confere('pix teste: vence em 10 min', abs(strtotime((string) $ct['expira_em']) - (time() + 600)) <= 5, true);
-    confere('pix teste: valor no Sicoob', sic_cob($tt)['valor']['original'] ?? null, '0.01');
-    confere('pix teste: é o último', pagamento_pix_teste_ultimo($pdo)['txid'] ?? null, $tt);
-    confere('pix teste: consulta logo depois de criar espera os 10 s', is_string(pagamento_pix_teste_consultar($pdo, $cfg_sic, $tt)), true);
-    $pdo->exec("UPDATE cobrancas SET consultado_em = NULL WHERE txid = '$tt'");
-    pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
-    confere('pix teste: o cron não consulta', cob_db($tt)['consultado_em'], null);
-    sic_pagar($tt);
-    confere('pix teste: consultar', pagamento_pix_teste_consultar($pdo, $cfg_sic, $tt), null);
-    $ct = cob_db($tt);
-    confere('pix teste: paga', [$ct['status'], $ct['valor_pago'], !empty($ct['e2e_id']), !empty($ct['pago_em'])], ['CONCLUIDA', '0.01', true, true]);
-    confere('pix teste: nenhuma inscrição ligada', (int) $pdo->query("SELECT COUNT(*) FROM inscricoes WHERE pagamento_txid = '$tt'")->fetchColumn(), 0);
-    $g = sic_pedidos('GET');
-    confere('pix teste: consultar de novo logo em seguida recusa', is_string(pagamento_pix_teste_consultar($pdo, $cfg_sic, $tt)), true);
-    confere('pix teste: e não chama a API', sic_pedidos('GET'), $g);
-    $ti = gerar(insc_teste(['cpf' => '90000000034'], 'NOW() + INTERVAL 1 HOUR'));
-    confere('pix teste: não consulta cobrança de inscrição', is_string(pagamento_pix_teste_consultar($pdo, $cfg_sic, $ti)), true);
-    confere('pix teste: CPF inválido recusado', is_string(pagamento_pix_teste_criar($pdo, $cfg_sic, '123', 'Admin')), true);
-    $cfg_morto = ['api' => 'http://127.0.0.1:' . PORTA_MORTA, 'auth' => 'http://127.0.0.1:' . PORTA_MORTA . '/token', 'client_id' => 'morto-pixteste'] + $cfg_sic;
-    confere('pix teste: Sicoob fora do ar devolve o motivo', is_string(pagamento_pix_teste_criar($pdo, $cfg_morto, '52998224725', 'Admin', 'TSTPG' . substr(sicoob_txid(), 0, 27))), true);
-
     // ---- Cancelar o Pix que ainda vale (pagou por fora ou foi cancelada) ----
     $pc = insc_teste(['cpf' => '90000000044'], 'NOW() + INTERVAL 1 HOUR');
     $tc = gerar($pc);

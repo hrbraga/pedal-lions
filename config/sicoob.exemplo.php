@@ -39,7 +39,7 @@ return [
     'site'        => 'https://lionsclubecornelio.com',
     // Endereços da API de produção do Sicoob. Não mude: o sandbox do Sicoob não é só trocar estes
     // endereços (usa outro client_id, outras URLs e regras próprias, documentadas no portal de
-    // desenvolvedores). Para testar sem dinheiro de verdade use o "Pix de teste" (R$ 0,01) do painel.
+    // desenvolvedores). Para testar, faça uma inscrição de valor baixo e pague o Pix.
     // 'api'  => 'https://api.sicoob.com.br/pix/api/v2',
     // 'auth' => 'https://auth.sicoob.com.br/auth/realms/cooperado/protocol/openid-connect/token',
 ];

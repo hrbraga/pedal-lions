@@ -82,10 +82,9 @@ fica "Não paga (expirada)": a vaga, o CPF e o cupom são liberados.
    `certificado_pem` e `chave_pem` (em `senha`, a senha escolhida para a chave.pem). Os dois PEM preenchidos valem no lugar do .pfx.
    Num OpenSSL 1.1 (antigo) a opção `-legacy` não existe: rode os mesmos comandos sem ela.
 3. **Tarefa agendada:** hPanel → Avançado → Cron Jobs → a cada 5 minutos, comando
-   `/usr/bin/php /home/<usuario>/public_html/cron/consultar_pix.php >/dev/null 2>&1`
-   (o redirecionamento evita um e-mail a cada execução).
-4. **Testar:** no painel, **Pix de teste** (só administradores com acesso total): gera uma cobrança de R$ 0,01 para conferir as
-   credenciais. Pague e depois clique em **Consultar** no próprio Pix de teste (a tarefa agendada não consulta o Pix de teste).
+   `/usr/bin/php /home/<usuario>/domains/<dominio>/public_html/cron/consultar_pix.php`
+   (em "Ver saída" aparece o resumo: consultadas e pagas).
+4. **Testar:** faça uma inscrição de valor baixo, pague o Pix e confira que a página muda sozinha para "paga".
 5. **Tarifas:** se o Sicoob cobrar tarifa pelo Pix, lance em Financeiro como lançamento manual (o site não calcula tarifas).
    **Devoluções:** um Pix devolvido depois da confirmação não é detectado automaticamente; trate à mão no painel (cancele a
    inscrição e ajuste o Financeiro).
