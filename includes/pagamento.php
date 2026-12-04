@@ -137,8 +137,30 @@ function pagamento_pix_atual(PDO $pdo, int $inscricao_id): ?array
  * Cria no Sicoob a cobrança Pix de uma inscrição pendente, vencendo junto com ela (expira_em), e guarda em cobrancas
  * o copia e cola e o QR-Code (feito aqui no servidor). null = criada (ou já havia uma válida, que é reaproveitada);
  * senão o motivo curto. Se o Sicoob falhar, nada é gravado e a inscrição continua pendente ("tentar de novo").
+ * Uma geração por inscrição de cada vez (trava GET_LOCK): clique duplo ou duas abas não criam duas cobranças; a segunda
+ * espera a primeira (até $espera segundos) e reaproveita a cobrança dela.
  */
-function pagamento_gerar_pix(PDO $pdo, array $cfg, int $inscricao_id): ?string
+function pagamento_gerar_pix(PDO $pdo, array $cfg, int $inscricao_id, int $espera = 20): ?string
+{
+    $nome = 'pedal_solidario_pix_' . $inscricao_id;
+    $st = $pdo->prepare('SELECT GET_LOCK(:n, :s)');
+    $st->execute([':n' => $nome, ':s' => $espera]);
+    if ((int) $st->fetchColumn() !== 1) {
+        return 'o Pix desta inscrição já está sendo gerado; tente de novo em instantes';
+    }
+    try {
+        return pagamento_gerar_pix_travado($pdo, $cfg, $inscricao_id);
+    } finally {
+        try {
+            $pdo->prepare('SELECT RELEASE_LOCK(:n)')->execute([':n' => $nome]);
+        } catch (Throwable $e) {
+            // a trava também se solta sozinha quando a conexão fecha
+        }
+    }
+}
+
+/** O trabalho de pagamento_gerar_pix, já com a trava da inscrição. */
+function pagamento_gerar_pix_travado(PDO $pdo, array $cfg, int $inscricao_id): ?string
 {
     require_once __DIR__ . '/qrcode.php';
     $st = $pdo->prepare('SELECT *, expira_em > NOW() AS no_prazo, TIMESTAMPDIFF(SECOND, NOW(), expira_em) AS segundos
@@ -257,7 +279,7 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
     $atual = [];
     try {
         $pdo->beginTransaction();
-        $st = $pdo->prepare('SELECT status, cpf, categoria, pagamento_txid, pagamento_forma, email_pago_em FROM inscricoes WHERE id = :id FOR UPDATE');
+        $st = $pdo->prepare('SELECT status, cpf, categoria, pagamento_txid, pagamento_forma, pagamento_alerta, email_pago_em FROM inscricoes WHERE id = :id FOR UPDATE');
         $st->execute([':id' => $id]);
         $atual = $st->fetch();
         $quitar = $pdo->prepare("UPDATE inscricoes SET status = 'pago', pago_em = NOW(), pagamento_txid = :t WHERE id = :id");
@@ -278,8 +300,9 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
                 $resultado = 'sem_vaga';
             }
         } elseif ($atual['status'] === 'pago' && (string) $atual['pagamento_txid'] === '' && $atual['pagamento_forma'] === 'pix_sicoob') {
-            // Confirmada à mão como "Pix Sicoob": é esta a cobrança, não uma duplicidade
-            $pdo->prepare('UPDATE inscricoes SET pagamento_txid = :t WHERE id = :id')->execute([':t' => $txid, ':id' => $id]);
+            // Confirmada à mão como "Pix Sicoob": é esta a cobrança, não uma duplicidade (some o alerta de duplicidade dela)
+            $pdo->prepare('UPDATE inscricoes SET pagamento_txid = :t, pagamento_alerta = :a WHERE id = :id')
+                ->execute([':t' => $txid, ':a' => pagamento_alerta_sem_duplicidade($atual['pagamento_alerta'], $txid), ':id' => $id]);
             $resultado = 'vinculado';
         } else {
             pagamento_alertar($pdo, $id, 'pagamento em duplicidade — devolver o dinheiro (Sicoob ' . $txid . ')');
@@ -296,7 +319,7 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
     }
 
     if (in_array($resultado, ['pago', 'pago_atrasado', 'sem_vaga'], true)) {
-        pagamento_cancelar_pix_pendentes($pdo, sicoob_config(), $id, $txid); // o QR antigo não pode ser pago de novo
+        pagamento_cancelar_pix_pendentes($pdo, sicoob_config(), $id, $txid, $vagas, $site, $cfg_email); // o QR antigo não pode ser pago de novo
     }
     if (in_array($resultado, ['pago', 'pago_atrasado'], true) && empty($atual['email_pago_em'])) {
         email_pago_enviar($pdo, $id, $site, $cfg_email); // falha fica registrada na inscrição; o pagamento continua confirmado
@@ -307,9 +330,11 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
 /**
  * Cancela no Sicoob as cobranças ainda ATIVAS da inscrição (já paga por outro meio ou cancelada), para o atleta
  * não pagar duas vezes pelo QR do e-mail ou da página. Se o Sicoob recusar porque a cobrança acabou de ser paga,
- * consulta e aplica (vira paga ou alerta de duplicidade). Devolve quantas cancelou; nunca lança.
+ * consulta e aplica (vira paga ou alerta de duplicidade) com $vagas, $site e $cfg_email de quem chamou (null = os do
+ * evento, do pedido atual e de config/email.php). Devolve quantas cancelou; nunca lança.
  */
-function pagamento_cancelar_pix_pendentes(PDO $pdo, ?array $cfg, int $inscricao_id, string $exceto_txid = ''): int
+function pagamento_cancelar_pix_pendentes(PDO $pdo, ?array $cfg, int $inscricao_id, string $exceto_txid = '',
+                                          ?array $vagas = null, ?string $site = null, ?array $cfg_email = null): int
 {
     if (!$cfg) {
         return 0;
@@ -331,7 +356,8 @@ function pagamento_cancelar_pix_pendentes(PDO $pdo, ?array $cfg, int $inscricao_
             $c = sicoob_consultar_cob($cfg, $txid);
             if ($c['http'] === 200 && is_array($c['dados'])) {
                 require_once __DIR__ . '/email_pagamento.php';
-                pagamento_cobranca_aplicar($pdo, ['txid' => $txid] + $c['dados'], vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());
+                pagamento_cobranca_aplicar($pdo, ['txid' => $txid] + $c['dados'], $vagas ?? vagas_por_modalidade(evento()),
+                                           $site ?? email_site_base($_SERVER), $cfg_email ?? email_config());
             } else {
                 error_log('Pedal Solidário – Pix ' . $txid . ' não cancelado: ' . ($r['erro'] ?? $c['erro'] ?? 'resposta inesperada'));
             }
@@ -343,37 +369,79 @@ function pagamento_cancelar_pix_pendentes(PDO $pdo, ?array $cfg, int $inscricao_
 }
 
 /**
- * A página de pagamento pergunta o status a cada poucos segundos; o site consulta a cobrança no Sicoob
- * (no máximo uma vez a cada 10 s por cobrança) e aplica o resultado.
- * Vale também para expiradas (Pix pago no último minuto: entra pela regra do pagamento atrasado), para cobranças
- * já registradas como pagas cuja confirmação falhou no meio e para inscrições pagas à mão como "Pix Sicoob" ainda
- * sem a cobrança ligada.
+ * Consulta uma cobrança no Sicoob e aplica o resultado, no máximo uma vez a cada 10 s por cobrança (consultado_em é
+ * marcado antes de chamar a API: se outra aba ou o cron perguntou há pouco, não faz nada). Cobranças removidas ou
+ * canceladas não são consultadas. Devolve o resultado de pagamento_cobranca_aplicar ou null (não consultou ou a API falhou).
+ */
+function pagamento_consultar_cobranca(PDO $pdo, array $cfg, string $txid, array $vagas, string $site, ?array $cfg_email): ?string
+{
+    $marca = $pdo->prepare("UPDATE cobrancas SET consultado_em = NOW()
+                            WHERE txid = :t AND status IN ('ATIVA', 'CONCLUIDA')
+                              AND (consultado_em IS NULL OR consultado_em < NOW() - INTERVAL 10 SECOND)");
+    $marca->execute([':t' => $txid]);
+    if ($marca->rowCount() === 0) {
+        return null;
+    }
+    $r = sicoob_consultar_cob($cfg, $txid);
+    if ($r['http'] !== 200 || !is_array($r['dados'])) {
+        error_log('Pedal Solidário – consulta da cobrança ' . $txid . ': ' . ($r['erro'] ?? '?'));
+        return null;
+    }
+    return pagamento_cobranca_aplicar($pdo, ['txid' => $txid] + $r['dados'], $vagas, $site, $cfg_email);
+}
+
+/**
+ * A página de pagamento pergunta o status a cada poucos segundos; o site consulta no Sicoob as cobranças da inscrição
+ * (cada uma no máximo a cada 10 s) e aplica o resultado. Sem aviso do banco, é isto (e o cron) que confirma o pagamento.
+ * - pendente ou expirada: todas as cobranças ATIVAS e as CONCLUIDAS (ainda não aplicadas: a inscrição não está paga),
+ *   a mais antiga primeiro — o atleta pode ter pago a primeira de duas; a expirada entra pela regra do pagamento atrasado;
+ * - paga à mão como "Pix Sicoob" ainda sem cobrança ligada: as ATIVAS e as CONCLUIDAS (para ligar);
+ * - outras (paga, cancelada): as ATIVAS que sobraram (o cancelamento pode ter falhado), para um Pix pago depois
+ *   virar alerta de duplicidade.
  */
 function pagamento_consultar(PDO $pdo, array $cfg, array $insc, array $vagas, string $site, ?array $cfg_email): void
 {
-    $pix_manual = ($insc['status'] ?? '') === 'pago' && (string) ($insc['pagamento_txid'] ?? '') === ''
+    $status = (string) ($insc['status'] ?? '');
+    $pix_manual = $status === 'pago' && (string) ($insc['pagamento_txid'] ?? '') === ''
                   && ($insc['pagamento_forma'] ?? '') === 'pix_sicoob';
-    if (!$pix_manual && !in_array($insc['status'] ?? '', ['pendente', 'expirado'], true)) {
-        return;
+    $com_concluidas = $pix_manual || in_array($status, ['pendente', 'expirado'], true);
+    $st = $pdo->prepare("SELECT txid FROM cobrancas WHERE origem = 'inscricao' AND ref_id = :id
+                           AND (status = 'ATIVA' OR (:concl = 1 AND status = 'CONCLUIDA'))
+                         ORDER BY id");
+    $st->execute([':id' => (int) $insc['id'], ':concl' => $com_concluidas ? 1 : 0]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $txid) {
+        pagamento_consultar_cobranca($pdo, $cfg, (string) $txid, $vagas, $site, $cfg_email);
     }
-    $st = $pdo->prepare("SELECT txid FROM cobrancas WHERE origem = 'inscricao' AND ref_id = :id AND status IN ('ATIVA', 'CONCLUIDA')
-                         ORDER BY status = 'CONCLUIDA' DESC, id DESC LIMIT 1");
-    $st->execute([':id' => (int) $insc['id']]);
-    $txid = $st->fetchColumn();
-    if ($txid === false) {
-        return;
+}
+
+/**
+ * Para o cron: consulta as cobranças que ainda podem receber um Pix sem ninguém com a página aberta — toda cobrança
+ * ATIVA (vencida há no máximo 48 h) e as ATIVAS/CONCLUIDAS ainda não aplicadas de inscrições pendentes ou expiradas
+ * nas últimas 48 h. Cada uma passa pelo mesmo limite de 10 s. Um erro numa cobrança não para as outras.
+ * Devolve ['consultadas' => quantas o Sicoob respondeu (e foram aplicadas), 'pagas' => quantas inscrições viraram pagas].
+ */
+function pagamento_consultar_pendentes(PDO $pdo, array $cfg, array $vagas, string $site, ?array $cfg_email): array
+{
+    $st = $pdo->query("SELECT c.txid FROM cobrancas c JOIN inscricoes i ON i.id = c.ref_id
+                       WHERE c.origem = 'inscricao' AND (
+                             (c.status = 'ATIVA' AND (c.expira_em IS NULL OR c.expira_em > NOW() - INTERVAL 48 HOUR))
+                          OR (c.status IN ('ATIVA', 'CONCLUIDA') AND (i.status = 'pendente'
+                              OR (i.status = 'expirado' AND i.expira_em > NOW() - INTERVAL 48 HOUR))))
+                       ORDER BY c.id");
+    $res = ['consultadas' => 0, 'pagas' => 0];
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $txid) {
+        try {
+            $r = pagamento_consultar_cobranca($pdo, $cfg, (string) $txid, $vagas, $site, $cfg_email);
+        } catch (Throwable $e) {
+            error_log('Pedal Solidário – cron: cobrança ' . $txid . ': ' . $e->getMessage());
+            continue;
+        }
+        if ($r !== null) {
+            $res['consultadas']++;
+        }
+        if (in_array($r, ['pago', 'pago_atrasado', 'sem_vaga'], true)) {
+            $res['pagas']++;
+        }
     }
-    // Marca a consulta antes de chamar a API: se outra aba perguntou há menos de 10 s, não faz nada
-    $marca = $pdo->prepare('UPDATE cobrancas SET consultado_em = NOW()
-                            WHERE txid = :t AND (consultado_em IS NULL OR consultado_em < NOW() - INTERVAL 10 SECOND)');
-    $marca->execute([':t' => $txid]);
-    if ($marca->rowCount() === 0) {
-        return;
-    }
-    $r = sicoob_consultar_cob($cfg, (string) $txid);
-    if ($r['http'] === 200 && is_array($r['dados'])) {
-        pagamento_cobranca_aplicar($pdo, ['txid' => (string) $txid] + $r['dados'], $vagas, $site, $cfg_email);
-    } else {
-        error_log('Pedal Solidário – consulta da cobrança ' . $txid . ': ' . ($r['erro'] ?? '?'));
-    }
+    return $res;
 }

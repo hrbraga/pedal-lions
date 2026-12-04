@@ -386,11 +386,12 @@ try {
     sic_pagar($tm4);
     $forma($m4, 'dinheiro');
     pagamento_consultar($pdo, $cfg_sic, linha($m4), [], $site, null);
-    confere('conferir numa paga em dinheiro não mexe', linha($m4)['pagamento_txid'], null);
+    confere('conferir numa paga em dinheiro não liga a cobrança', linha($m4)['pagamento_txid'], null);
+    confere('conferir numa paga em dinheiro: Pix pago vira alerta de duplicidade', str_contains((string) linha($m4)['pagamento_alerta'], 'duplicidade'), true);
     $forma($m4, 'pix_sicoob');
     $pdo->exec("UPDATE cobrancas SET consultado_em = NULL WHERE txid = '$tm4'");
     pagamento_consultar($pdo, $cfg_sic, linha($m4), [], $site, null);
-    confere('conferir numa paga como Pix Sicoob liga a cobrança', [linha($m4)['pagamento_txid'], linha($m4)['pagamento_alerta']], [$tm4, null]);
+    confere('conferir numa paga como Pix Sicoob liga a cobrança (e some o alerta de duplicidade dela)', [linha($m4)['pagamento_txid'], linha($m4)['pagamento_alerta']], [$tm4, null]);
 
     // ---- Consultar (a página pergunta; o site consulta o Sicoob no máximo a cada 10 s) ----
     $p20 = insc_teste(['cpf' => '90000000040'], 'NOW() + INTERVAL 1 HOUR');
@@ -426,6 +427,69 @@ try {
     inscricoes_expirar($pdo);
     pagamento_consultar($pdo, $cfg_sic, linha($p23), [], $site, null);
     confere('consultar: expirada com Pix pago confirma (pago_atrasado)', status_de($p23), 'pago');
+
+    // Duas cobranças ATIVAS (clique duplo antigo / "tentar de novo"); o atleta pagou a mais antiga → a consulta acha
+    $p24 = insc_teste(['cpf' => '90000000047'], 'NOW() + INTERVAL 1 HOUR');
+    $t24a = gerar($p24);
+    $t24b = cob_extra($p24);
+    sic_pagar($t24a);
+    pagamento_consultar($pdo, $cfg_sic, linha($p24), [], $site, null);
+    confere('consultar: duas ativas, a mais antiga paga → pago', [status_de($p24), linha($p24)['pagamento_txid']], ['pago', $t24a]);
+    confere('consultar: duas ativas, a outra foi cancelada', cob_db($t24b)['status'] ?? null, 'REMOVIDA_PELO_USUARIO_RECEBEDOR');
+
+    // Paga, mas sobrou uma cobrança ATIVA (o cancelamento falhou); paga depois → alerta de duplicidade
+    $p25 = insc_teste(['cpf' => '90000000048'], 'NOW() + INTERVAL 1 HOUR');
+    $t25a = gerar($p25);
+    sic_pagar($t25a);
+    pagamento_consultar($pdo, $cfg_sic, linha($p25), [], $site, null);
+    $t25b = cob_extra($p25); // sobrou ativa
+    sic_pagar($t25b);
+    pagamento_consultar($pdo, $cfg_sic, linha($p25), [], $site, null);
+    $l = linha($p25);
+    confere('consultar: paga + ativa que sobrou paga depois → duplicidade', [$l['status'], $l['pagamento_txid'], str_contains((string) $l['pagamento_alerta'], 'duplicidade — devolver o dinheiro (Sicoob ' . $t25b)],
+            ['pago', $t25a, true]);
+
+    // Primeira cobrança paga com valor diferente; nova cobrança paga certo → pago (a divergente não tapa a nova)
+    $p26 = insc_teste(['cpf' => '90000000049'], 'NOW() + INTERVAL 1 HOUR');
+    $t26a = gerar($p26);
+    sic_pagar($t26a, '100.00');
+    pagamento_consultar($pdo, $cfg_sic, linha($p26), [], $site, null);
+    confere('consultar: valor diferente fica pendente', [status_de($p26), cob_db($t26a)['status'] ?? null], ['pendente', 'CONCLUIDA']);
+    $t26b = gerar($p26);
+    confere('consultar: nova cobrança depois da divergente', $t26b !== $t26a && $t26b !== '', true);
+    sic_pagar($t26b);
+    pagamento_consultar($pdo, $cfg_sic, linha($p26), [], $site, null);
+    confere('consultar: divergente e depois nova paga certo → pago', [status_de($p26), linha($p26)['pagamento_txid']], ['pago', $t26b]);
+
+    // Geração serializada: com a trava da inscrição tomada por outra conexão (outra aba gerando), não cria cobrança
+    $p27 = insc_teste(['cpf' => '90000000050'], 'NOW() + INTERVAL 1 HOUR');
+    $cb = require RAIZ . '/config/banco.php';
+    $outra = new PDO('mysql:host=' . $cb['host'] . ';dbname=' . $cb['nome'] . ';charset=utf8mb4', $cb['usuario'], $cb['senha']);
+    $outra->query("SELECT GET_LOCK('pedal_solidario_pix_$p27', 0)");
+    $r = pagamento_gerar_pix($pdo, $cfg_sic, $p27, 1);
+    confere('gerar: com outra geração em andamento não cria outra', [is_string($r), count(cobs_de($p27))], [true, 0]);
+    $outra->query("SELECT RELEASE_LOCK('pedal_solidario_pix_$p27')");
+    $outra = null;
+    confere('gerar: duas chamadas seguidas criam uma só', [pagamento_gerar_pix($pdo, $cfg_sic, $p27), pagamento_gerar_pix($pdo, $cfg_sic, $p27), count(cobs_de($p27))], [null, null, 1]);
+    confere('gerar: a trava é solta', (int) $pdo->query("SELECT IS_FREE_LOCK('pedal_solidario_pix_$p27')")->fetchColumn(), 1);
+
+    // Cron: sem página aberta, a consulta das pendentes confirma (pendente e expirada há pouco)
+    $p28 = insc_teste(['cpf' => '90000000051'], 'NOW() + INTERVAL 1 HOUR');
+    $t28 = gerar($p28);
+    sic_pagar($t28);
+    $p29 = insc_teste(['cpf' => '90000000055'], 'NOW() + INTERVAL 1 HOUR');
+    $t29 = gerar($p29);
+    sic_pagar($t29);
+    $pdo->exec("UPDATE inscricoes SET expira_em = NOW() - INTERVAL 1 MINUTE WHERE id = $p29");
+    $pdo->exec("UPDATE cobrancas SET expira_em = NOW() - INTERVAL 1 MINUTE WHERE txid = '$t29'");
+    inscricoes_expirar($pdo);
+    $rc = pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
+    confere('cron: confirma pendente paga sem página aberta', [status_de($p28), linha($p28)['pagamento_txid']], ['pago', $t28]);
+    confere('cron: confirma expirada paga no último minuto', [status_de($p29), linha($p29)['pagamento_txid']], ['pago', $t29]);
+    confere('cron: conta consultadas e pagas', [$rc['consultadas'] >= 2, $rc['pagas'] >= 2], [true, true]);
+    $g2 = sic_pedidos('GET');
+    pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
+    confere('cron: rodar de novo logo em seguida não consulta de novo', sic_pedidos('GET'), $g2);
 
     // ---- Cancelar o Pix que ainda vale (pagou por fora ou foi cancelada) ----
     $pc = insc_teste(['cpf' => '90000000044'], 'NOW() + INTERVAL 1 HOUR');
