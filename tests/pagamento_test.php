@@ -237,6 +237,20 @@ if (is_file($copia_cfg)) {
     $orig_em  = is_file($arq_em) ? file_get_contents($arq_em) : null;
     file_put_contents($copia_cfg, json_encode(['sic' => $orig_sic, 'em' => $orig_em]));
 }
+/** Devolve os originais (uma vez só). Registrada antes de gravar os de teste: roda também em erro fatal ou exit. */
+function restaurar_config(): void
+{
+    global $arq_sic, $arq_em, $orig_sic, $orig_em, $copia_cfg;
+    static $feito = false;
+    if ($feito) {
+        return;
+    }
+    $feito = true;
+    $orig_sic === null ? @unlink($arq_sic) : file_put_contents($arq_sic, $orig_sic);
+    $orig_em === null ? @unlink($arq_em) : file_put_contents($arq_em, $orig_em);
+    @unlink($copia_cfg);
+}
+register_shutdown_function('restaurar_config');
 escrever_sic($cfg_sic);
 file_put_contents($arq_em, "<?php return ['host' => '127.0.0.1', 'porta' => 25268, 'seguranca' => '', 'usuario' => 'contato@exemplo.test', 'senha' => 'x'];\n");
 @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
@@ -737,7 +751,8 @@ try {
     [$cod, $out] = rodar_cron();
     confere('cron: aplica pagamento com a página fechada', [$cod, status_de($pk), linha($pk)['pagamento_txid']], [0, 'pago', $tk]);
     confere('cron: confirma o pedido da loja pago', [pedido_linha($ped_k)['status'] ?? null, pedido_linha($ped_k)['pagamento_txid'] ?? null], ['pago', $tped_k]);
-    confere('cron: pedido vencido vira expirado', pedido_linha($ped_v)['status'] ?? null, 'expirado');    confere('cron: imprime o resumo', (bool) preg_match('/consultadas \d+, pagas [1-9]\d*/', $out), true);
+    confere('cron: pedido vencido vira expirado', pedido_linha($ped_v)['status'] ?? null, 'expirado');
+    confere('cron: imprime o resumo', (bool) preg_match('/consultadas \d+, pagas [1-9]\d*/', $out), true);
     confere('cron: sem avisos do PHP', str_contains($out, 'Deprecated') || str_contains($out, 'Warning'), false);
     escrever_sic(array_diff_key($cfg_sic, ['site' => 1]));
     try {
@@ -753,9 +768,7 @@ try {
     mp_falso_parar($proc_sic, PORTA_SICOOB);
     mp_falso_parar($proc_site, PORTA_SITE);
     @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
-    $orig_sic === null ? @unlink($arq_sic) : file_put_contents($arq_sic, $orig_sic);
-    $orig_em === null ? @unlink($arq_em) : file_put_contents($arq_em, $orig_em);
-    @unlink($copia_cfg);
+    restaurar_config();
 }
 
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";

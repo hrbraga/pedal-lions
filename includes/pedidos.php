@@ -244,22 +244,7 @@ function pedido_cobranca_aplicar(PDO $pdo, array $cob, string $site, ?array $cfg
     }
     $id     = (int) $ped['id'];
     $status = (string) ($cob['status'] ?? '');
-    $pix    = array_values(array_filter((array) ($cob['pix'] ?? []), 'is_array'));
-    $valor_pago = null;
-    if ($pix) {
-        $valor_pago = 0.0;
-        foreach ($pix as $p) {
-            $valor_pago += (float) ($p['valor'] ?? 0);
-        }
-        $valor_pago = round($valor_pago, 2);
-    }
-
-    $devolvido = false;
-    foreach ($pix as $p) {
-        foreach ((array) ($p['devolucoes'] ?? []) as $d) {
-            $devolvido = $devolvido || (is_array($d) && ($d['status'] ?? '') === 'DEVOLVIDO');
-        }
-    }
+    [$pix, $valor_pago, $devolvido] = pagamento_pix_resumo($cob);
     if ($devolvido) {
         $resultado = 'atualizado';
         if ((string) $ped['pagamento_txid'] === $txid) {
@@ -342,7 +327,8 @@ function pedido_cobranca_aplicar(PDO $pdo, array $cob, string $site, ?array $cfg
 /**
  * Cancela no Sicoob as cobranças ainda ATIVAS do pedido (já pago ou cancelado), para o comprador não pagar duas vezes.
  * Se o Sicoob recusar porque a cobrança acabou de ser paga, consulta e aplica (vira pago ou alerta de duplicidade) com
- * $site, $cfg_email e $ev de quem chamou (null = os do pedido atual, de config/email.php e do evento).
+ * $site, $cfg_email e $ev de quem chamou ($site null = o do pedido atual; $ev null = o do evento). $cfg_email vai
+ * como veio: null = não manda e-mail (quem está no topo — página, cron, painel — passa email_config()).
  * Devolve quantas cancelou; nunca lança.
  */
 function pedido_cancelar_pix_pendentes(PDO $pdo, ?array $cfg, int $pedido_id, string $exceto_txid = '',
@@ -370,7 +356,7 @@ function pedido_cancelar_pix_pendentes(PDO $pdo, ?array $cfg, int $pedido_id, st
             if ($c['http'] === 200 && is_array($c['dados'])) {
                 require_once __DIR__ . '/email_pagamento.php';
                 pedido_cobranca_aplicar($pdo, ['txid' => $txid] + $c['dados'], $site ?? email_site_base($_SERVER),
-                                        $cfg_email ?? email_config(), $ev);
+                                        $cfg_email, $ev);
             } else {
                 error_log('Pedal Solidário – Pix ' . $txid . ' do pedido não cancelado: ' . ($r['erro'] ?? $c['erro'] ?? 'resposta inesperada'));
             }

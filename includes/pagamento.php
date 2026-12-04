@@ -255,6 +255,30 @@ function pagamento_cobranca_registrar(PDO $pdo, string $txid, string $status, ar
 }
 
 /**
+ * O que veio no pix[] da cobrança (como a API do Sicoob a descreve): [lista dos Pix recebidos, soma paga arredondada
+ * a centavos (null = nenhum Pix), true se algum Pix tem devolução DEVOLVIDO].
+ */
+function pagamento_pix_resumo(array $cob): array
+{
+    $pix = array_values(array_filter((array) ($cob['pix'] ?? []), 'is_array'));
+    $valor_pago = null;
+    if ($pix) {
+        $valor_pago = 0.0;
+        foreach ($pix as $p) {
+            $valor_pago += (float) ($p['valor'] ?? 0);
+        }
+        $valor_pago = round($valor_pago, 2);
+    }
+    $devolvido = false;
+    foreach ($pix as $p) {
+        foreach ((array) ($p['devolucoes'] ?? []) as $d) {
+            $devolvido = $devolvido || (is_array($d) && ($d['status'] ?? '') === 'DEVOLVIDO');
+        }
+    }
+    return [$pix, $valor_pago, $devolvido];
+}
+
+/**
  * Aplica uma cobrança como a API do Sicoob a descreve (txid, status, pix[]; quem chama já consultou a API).
  * A inscrição é achada pela linha de cobrancas (origem 'inscricao'); txid desconhecido não mexe em nada. Cobrança de
  * pedido da loja vai para pedido_cobranca_aplicar (includes/pedidos.php) e nunca mexe em inscrição.
@@ -270,21 +294,16 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
 {
     require_once __DIR__ . '/email_pagamento.php';
     $txid = (string) ($cob['txid'] ?? '');
-    $st = $pdo->prepare("SELECT c.origem, c.ref_id, i.id, i.status, i.valor_total, i.pagamento_txid FROM cobrancas c
+    $st = $pdo->prepare("SELECT c.origem, i.id, i.status, i.valor_total, i.pagamento_txid FROM cobrancas c
                          LEFT JOIN inscricoes i ON c.origem = 'inscricao' AND i.id = c.ref_id
                          WHERE c.txid = :t");
     $st->execute([':t' => $txid]);
     $insc = $txid !== '' ? $st->fetch() : false;
     if ($insc && $insc['origem'] === 'pedido') {
         // Pedido da loja: regras próprias em includes/pedidos.php. Sem pedido (ref_id 0 = Pix de teste antigo, ou
-        // pedido que não existe) a cobrança é ignorada, sem log de erro.
-        if ((int) $insc['ref_id'] <= 0) {
-            return 'desconhecido';
-        }
+        // pedido que não existe) ela devolve 'desconhecido', sem log de erro.
         require_once __DIR__ . '/pedidos.php';
-        $st = $pdo->prepare('SELECT COUNT(*) FROM pedidos WHERE id = :id');
-        $st->execute([':id' => (int) $insc['ref_id']]);
-        return (int) $st->fetchColumn() > 0 ? pedido_cobranca_aplicar($pdo, $cob, $site, $cfg_email) : 'desconhecido';
+        return pedido_cobranca_aplicar($pdo, $cob, $site, $cfg_email);
     }
     if (!$insc || $insc['origem'] !== 'inscricao' || $insc['id'] === null) {
         error_log('Pedal Solidário – cobrança ' . $txid . ' do Sicoob sem inscrição conhecida');
@@ -292,22 +311,7 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
     }
     $id     = (int) $insc['id'];
     $status = (string) ($cob['status'] ?? '');
-    $pix    = array_values(array_filter((array) ($cob['pix'] ?? []), 'is_array'));
-    $valor_pago = null;
-    if ($pix) {
-        $valor_pago = 0.0;
-        foreach ($pix as $p) {
-            $valor_pago += (float) ($p['valor'] ?? 0);
-        }
-        $valor_pago = round($valor_pago, 2);
-    }
-
-    $devolvido = false;
-    foreach ($pix as $p) {
-        foreach ((array) ($p['devolucoes'] ?? []) as $d) {
-            $devolvido = $devolvido || (is_array($d) && ($d['status'] ?? '') === 'DEVOLVIDO');
-        }
-    }
+    [$pix, $valor_pago, $devolvido] = pagamento_pix_resumo($cob);
     if ($devolvido) {
         $resultado = 'atualizado';
         if ((string) $insc['pagamento_txid'] === $txid) {

@@ -176,6 +176,20 @@ if (is_file($copia_cfg)) { // a execução anterior morreu sem restaurar: os ori
     $orig_em  = is_file($arq_em) ? file_get_contents($arq_em) : null;
     file_put_contents($copia_cfg, json_encode(['sic' => $orig_sic, 'em' => $orig_em]));
 }
+/** Devolve os originais (uma vez só). Registrada antes de gravar os de teste: roda também em erro fatal ou exit. */
+function restaurar_config(): void
+{
+    global $arq_sic, $arq_em, $orig_sic, $orig_em, $copia_cfg;
+    static $feito = false;
+    if ($feito) {
+        return;
+    }
+    $feito = true;
+    $orig_sic === null ? @unlink($arq_sic) : file_put_contents($arq_sic, $orig_sic);
+    $orig_em === null ? @unlink($arq_em) : file_put_contents($arq_em, $orig_em);
+    @unlink($copia_cfg);
+}
+register_shutdown_function('restaurar_config');
 file_put_contents($arq_sic, '<?php return ' . var_export($cfg, true) . ";\n");
 file_put_contents($arq_em, "<?php return ['host' => '127.0.0.1', 'porta' => 25278, 'seguranca' => '', 'usuario' => 'contato@exemplo.test', 'senha' => 'x'];\n");
 @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
@@ -492,9 +506,7 @@ try {
     confere('e-mail: pedido inexistente', email_pedido_instrucoes_enviar($pdo, 2000000000, $site, null), 'pedido não encontrado');
 } finally {
     limpar();
-    $orig_sic === null ? @unlink($arq_sic) : file_put_contents($arq_sic, $orig_sic);
-    $orig_em === null ? @unlink($arq_em) : file_put_contents($arq_em, $orig_em);
-    @unlink($copia_cfg);
+    restaurar_config();
     mp_falso_parar($proc, PORTA_SICOOB);
     @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
 }
