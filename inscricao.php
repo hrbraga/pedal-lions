@@ -99,6 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $camiseta_modelo  = null;
     $camiseta_tamanho = null;
     $valor_camiseta   = 0.0;
+    $valor_comissao   = 0.0; // comissão do fornecedor: fixada agora, com o percentual e o modelo de hoje
     if ($old['quero_camiseta']) {
         $modelo = camiseta_modelo($old['camiseta_modelo']);
         if (!$cam_aberta) {
@@ -111,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $camiseta_modelo  = $modelo['slug'];
             $camiseta_tamanho = $old['camiseta_tamanho'];
             $valor_camiseta   = (float) $modelo['valor'];
+            $valor_comissao   = comissao_valor($modelo, camiseta_comissao_pct($cam));
         }
     }
 
@@ -187,18 +189,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Total zerado (ex.: cupom de 100%) não tem o que pagar: já entra como pago
                     $status = $valor_total <= 0 ? 'pago' : 'pendente';
                     $pago_em = $status === 'pago' ? date('Y-m-d H:i:s') : null;
-                    // Pagamento online ligado (config/mercadopago.php): a pendente tem prazo e o Pix é gerado logo após gravar
-                    $cfg_mp       = mp_config();
-                    $pagar_online = $cfg_mp !== null && $status === 'pendente';
+                    // Pagamento online ligado (config/sicoob.php): a pendente tem prazo e o Pix é gerado logo após gravar
+                    $cfg_sicoob   = sicoob_config();
+                    $pagar_online = $cfg_sicoob !== null && $status === 'pendente';
 
                     $sql = 'INSERT INTO inscricoes
                             (codigo, nome, cpf, nascimento, sexo, email, telefone, cidade, uf, categoria, equipe,
                              camiseta_modelo, camiseta_tamanho, emerg_nome, emerg_tel, saude, aceite_regulamento, aceite_termo,
-                             valor_inscricao, valor_desconto, cupom_id, cupom_codigo, valor_taxa, valor_camiseta, valor_total, status, pago_em, expira_em)
+                             valor_inscricao, valor_desconto, cupom_id, cupom_codigo, valor_taxa, valor_camiseta, valor_comissao, valor_total, status, pago_em, expira_em)
                             VALUES
                             (:codigo, :nome, :cpf, :nascimento, :sexo, :email, :telefone, :cidade, :uf, :categoria, :equipe,
                              :camiseta_modelo, :camiseta_tamanho, :emerg_nome, :emerg_tel, :saude, 1, 1,
-                             :valor_inscricao, :valor_desconto, :cupom_id, :cupom_codigo, :valor_taxa, :valor_camiseta, :valor_total, :status, :pago_em,
+                             :valor_inscricao, :valor_desconto, :cupom_id, :cupom_codigo, :valor_taxa, :valor_camiseta, :valor_comissao, :valor_total, :status, :pago_em,
                              ' . ($pagar_online ? 'NOW() + INTERVAL ' . (int) PAGAMENTO_PRAZO_HORAS . ' HOUR' : 'NULL') . ')';
                     $stmt = $pdo->prepare($sql);
 
@@ -228,6 +230,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 ':cupom_codigo'     => $cupom ? $cupom['codigo'] : null,
                                 ':valor_taxa'       => number_format($valor_taxa, 2, '.', ''),
                                 ':valor_camiseta'   => number_format($valor_camiseta, 2, '.', ''),
+                                ':valor_comissao'   => number_format($valor_comissao, 2, '.', ''),
                                 ':valor_total'      => number_format($valor_total, 2, '.', ''),
                                 ':status'           => $status,
                                 ':pago_em'          => $pago_em,
@@ -253,10 +256,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     liberar_trava_vagas($pdo, $trava_vagas);
                     unset($_SESSION['csrf']);
                     if ($pagar_online) {
-                        // Fora da trava: o Mercado Pago e o e-mail podem levar alguns segundos. Falhas só ficam registradas;
+                        // Fora da trava: o Sicoob e o e-mail podem levar alguns segundos. Falhas só ficam registradas;
                         // a inscrição está gravada e a página de pagamento oferece "Tentar de novo".
                         try {
-                            pagamento_gerar_pix($pdo, $cfg_mp, $novo_id);
+                            pagamento_gerar_pix($pdo, $cfg_sicoob, $novo_id);
                             email_instrucoes_enviar($pdo, $novo_id, email_site_base($_SERVER), email_config());
                         } catch (Throwable $e) {
                             error_log('Pedal Solidário – pós-inscrição (Pix/e-mail): ' . $e->getMessage());

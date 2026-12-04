@@ -154,7 +154,7 @@ require __DIR__ . '/_topo.php';
             <small>de <?= dash_n($vagas_mod[$mod]) ?> (pagas e pendentes ocupam vaga)</small><?php endif; ?></div>
     <?php endif; ?>
     <div class="adm-card"><span>Camisetas</span><strong data-dash="camisetas" data-valor="<?= $r['camisetas']['pagas'] + $r['camisetas']['pendentes'] ?>"><?= dash_n($r['camisetas']['pagas'] + $r['camisetas']['pendentes']) ?></strong>
-        <small><?= dash_n($r['camisetas']['pagas']) ?> pagas · <?= dash_n($r['camisetas']['pendentes']) ?> pendentes</small></div>
+        <small><?= dash_n($r['camisetas']['pagas']) ?> pagas · <?= dash_n($r['camisetas']['pendentes']) ?> pendentes<?= admin_pode('financeiro') && $r['camisetas']['comissao'] > 0 ? ' · comissão do fornecedor (pagas): ' . e(fin_moeda($r['camisetas']['comissao'])) : '' ?></small></div>
     <div class="adm-card"><span>Sem equipe</span><strong data-dash="sem_equipe" data-valor="<?= $r['sem_equipe'] ?>"><?= dash_n($r['sem_equipe']) ?></strong>
         <small>inscritos que não informaram equipe</small></div>
 </section>

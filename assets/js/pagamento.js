@@ -1,4 +1,4 @@
-/* 2º Pedal Solidário – modal de pagamento (Pix e cartão pelo Mercado Pago) */
+/* 2º Pedal Solidário – modal de pagamento (Pix do Sicoob; a confirmação vem da consulta ao site a cada 5 s) */
 (function () {
     'use strict';
 
@@ -9,12 +9,9 @@
     var caixa = modal.querySelector('[role=dialog]');
     var codigo = modal.dataset.codigo;
     var expira = new Date(modal.dataset.expira);
-    var total = parseFloat(modal.dataset.total);
-    var chavePublica = modal.dataset.publicKey;
     var ultimoFoco = null;
     var consulta = null;
     var contagem = null;
-    var brickCriado = false;
     var confirmado = false;
 
     /* ---------- Abrir e fechar ---------- */
@@ -28,7 +25,9 @@
         ultimoFoco = document.activeElement;
         modal.hidden = false;
         document.body.classList.add('pag-aberto');
-        var primeiro = caixa.querySelector('[role=tab][aria-selected=true]') || focaveis()[0];
+        // Foco no que o atleta vai usar: "Copiar" (ou "Tentar de novo" se o Pix não saiu)
+        var f = focaveis();
+        var primeiro = f.filter(function (el) { return el.matches('[data-pag-copiar], [data-pag-tentar]'); })[0] || f[0];
         if (primeiro) {
             primeiro.focus();
         }
@@ -72,30 +71,6 @@
                 f[0].focus();
             }
         }
-    });
-
-    /* ---------- Abas ---------- */
-    var abas = Array.prototype.slice.call(modal.querySelectorAll('[role=tab]'));
-    function escolherAba(aba) {
-        abas.forEach(function (a) {
-            var ativa = a === aba;
-            a.setAttribute('aria-selected', ativa ? 'true' : 'false');
-            a.tabIndex = ativa ? 0 : -1;
-            document.getElementById(a.getAttribute('aria-controls')).hidden = !ativa;
-        });
-        if (aba.id === 'pag-aba-cartao') {
-            iniciarCartao();
-        }
-    }
-    abas.forEach(function (a, i) {
-        a.addEventListener('click', function () { escolherAba(a); });
-        a.addEventListener('keydown', function (e) {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                var prox = abas[(i + (e.key === 'ArrowRight' ? 1 : abas.length - 1)) % abas.length];
-                prox.focus();
-                escolherAba(prox);
-            }
-        });
     });
 
     /* ---------- Pix: contagem, copiar, tentar de novo ---------- */
@@ -174,73 +149,6 @@
                 }
             })
             .catch(function () { /* sem rede: tenta de novo na próxima */ });
-    }
-
-    /* ---------- Cartão: formulário do Mercado Pago (carregado só quando a aba abre) ---------- */
-    function mensagemCartao(texto, erro) {
-        var p = modal.querySelector('[data-pag-cartao-msg]');
-        p.textContent = texto;
-        p.hidden = !texto;
-        p.classList.toggle('pag-msg--erro', !!erro);
-    }
-    function carregarSdk(pronto) {
-        if (window.MercadoPago) {
-            pronto();
-            return;
-        }
-        var s = document.createElement('script');
-        s.src = 'https://sdk.mercadopago.com/js/v2';
-        s.onload = pronto;
-        s.onerror = function () { mensagemCartao('Não foi possível carregar o pagamento com cartão. Confira sua conexão ou pague com Pix.', true); };
-        document.head.appendChild(s);
-    }
-    function iniciarCartao() {
-        if (brickCriado) {
-            return;
-        }
-        brickCriado = true;
-        carregarSdk(function () {
-            try {
-                var mp = new window.MercadoPago(chavePublica, { locale: 'pt-BR' });
-                mp.bricks().create('cardPayment', 'pag-cartao-brick', {
-                    initialization: { amount: total },
-                    customization: {
-                        paymentMethods: { maxInstallments: 2, minInstallments: 1 },
-                        visual: { style: { theme: 'default', customVariables: { baseColor: '#0A1E4D' } } }
-                    },
-                    callbacks: {
-                        onReady: function () {},
-                        onSubmit: function (dados) {
-                            mensagemCartao('', false);
-                            dados.codigo = codigo;
-                            return fetch('pagamento_cartao.php', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify(dados)
-                            })
-                                .then(function (r) { return r.json(); })
-                                .then(function (d) {
-                                    if (d.status === 'approved') {
-                                        mostrarConfirmado();
-                                    } else {
-                                        mensagemCartao(d.mensagem || 'Pagamento recusado. Confira os dados ou tente outro cartão.', d.status !== 'in_process');
-                                    }
-                                })
-                                .catch(function () {
-                                    mensagemCartao('Não conseguimos confirmar o pagamento agora. Aguarde alguns minutos antes de tentar de novo: se ele foi aprovado, esta tela e o seu e-mail confirmam sozinhos.', true);
-                                });
-                        },
-                        onError: function (erro) {
-                            if (window.console) {
-                                console.warn('Mercado Pago:', erro);
-                            }
-                        }
-                    }
-                });
-            } catch (e) {
-                mensagemCartao('Não foi possível carregar o pagamento com cartão. Pague com Pix ou tente mais tarde.', true);
-            }
-        });
     }
 
     if (modal.dataset.abrir === '1') {

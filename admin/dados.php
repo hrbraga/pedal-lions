@@ -150,7 +150,7 @@ if ($form !== null) {
     foreach (['geral', 'inscricoes', 'contato', 'camiseta', 'causa', 'regulamentos'] as $secao) {
         $f[$secao] = is_array($form[$secao] ?? null) ? $form[$secao] : [];
     }
-    $f['camiseta']['modelos'] = itens_de(is_array($form['camiseta'] ?? null) ? $form['camiseta'] : [], 'modelos', ['slug', 'nome', 'valor', 'foto', 'tabela']);
+    $f['camiseta']['modelos'] = itens_de(is_array($form['camiseta'] ?? null) ? $form['camiseta'] : [], 'modelos', ['slug', 'nome', 'valor', 'foto', 'tabela', 'comissao']);
     $f['camiseta']['tamanhos'] = array_values(array_filter(
         is_array($form['camiseta']['tamanhos'] ?? null) ? $form['camiseta']['tamanhos'] : [],
         function ($t) { return is_string($t) && trim($t) !== ''; }
@@ -409,7 +409,12 @@ function item_modelo(array $f, array $erros, string $i): string
         . '<div class="adm-grade">'
         . adm_campo($f, $erros, "camiseta.modelos.$i.nome", 'Modelo', 'text', 'maxlength="40" placeholder="Camisa de ciclismo"')
         . adm_campo($f, $erros, "camiseta.modelos.$i.valor", 'Valor (R$)', 'text', 'inputmode="decimal" placeholder="130,00"')
-        . '</div><div class="adm-grade">'
+        . '</div>'
+        // Caixinha "gera comissão": o hidden "0" vem antes, para a caixinha desmarcada postar "0"
+        . '<label class="adm-check"><input type="hidden" name="' . e(nome_de("camiseta.modelos.$i.comissao")) . '" value="0">'
+        . '<input type="checkbox" name="' . e(nome_de("camiseta.modelos.$i.comissao")) . '" value="1"'
+        . (($f === [] || valor_de($f, "camiseta.modelos.$i.comissao") === '1') ? ' checked' : '') . '> Gera comissão (o fornecedor paga comissão sobre este modelo)</label>'
+        . '<div class="adm-grade">'
         . imagem_modelo($f, $erros, $i, 'foto', 'foto')
         . imagem_modelo($f, $erros, $i, 'tabela', 'tabela de medidas')
         . '</div></fieldset>';
@@ -537,7 +542,9 @@ require __DIR__ . '/_topo.php';
         <h2>Camiseta</h2>
         <div class="adm-grade">
             <?= adm_campo($f, $erros, 'camiseta.prazo_iso', 'Último dia para comprar', 'date') ?>
+            <?= adm_campo($f, $erros, 'camiseta.comissao_pct', 'Comissão do fornecedor (%)', 'text', 'inputmode="decimal" placeholder="10"') ?>
         </div>
+        <p class="adm-nota">A comissão que o fornecedor paga ao clube sobre as camisetas vendidas entra no Financeiro, no dia do pagamento da inscrição. O valor é fixado na inscrição, com o percentual daquele dia; mudar aqui não altera inscrições já feitas.</p>
         <h3>Modelos e preços</h3>
         <p class="adm-nota">O atleta escolhe o modelo e o tamanho na inscrição. A camiseta não tem taxa nem desconto de cupom. Cada modelo pode ter a sua foto e a sua tabela de medidas; sem foto, aparece a arte geral da camiseta.</p>
         <?= erro_lista($erros, 'camiseta.modelos') ?>

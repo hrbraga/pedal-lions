@@ -1,13 +1,14 @@
 <?php
 /**
- * Ajudantes dos testes para subir o Mercado Pago falso (tests/mp_falso.php) e ler o que ele recebeu.
+ * Ajudantes dos testes para subir um servidor falso (hoje o Sicoob falso, tests/sicoob_falso.php, e o próprio site)
+ * e esperar ficar de pé. O nome mp_falso_* ficou da época do Mercado Pago.
  */
 
-/** Sobe o servidor falso na porta e espera ficar de pé. Devolve o processo (feche com mp_falso_parar). */
-function mp_falso_subir(int $porta)
+/** Sobe o servidor falso (por padrão o Sicoob falso) na porta e espera ficar de pé. Devolve o processo (feche com mp_falso_parar). */
+function mp_falso_subir(int $porta, string $script = 'sicoob_falso.php')
 {
     @unlink(sys_get_temp_dir() . '/mp_falso_' . $porta . '.json');
-    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $porta, __DIR__ . '/mp_falso.php'],
+    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $porta, __DIR__ . '/' . $script],
                       [['pipe', 'r'], ['file', sys_get_temp_dir() . '/mp_falso_' . $porta . '.log', 'a'], ['file', sys_get_temp_dir() . '/mp_falso_' . $porta . '.log', 'a']], $pipes);
     for ($k = 0; $k < 50 && !($s = @fsockopen('127.0.0.1', $porta, $en, $es, 0.2)); $k++) {
         usleep(100000);
@@ -22,7 +23,9 @@ function mp_falso_subir(int $porta)
 function mp_falso_subir_site(int $porta, string $raiz)
 {
     $log = sys_get_temp_dir() . '/site_teste_' . $porta . '.log';
-    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $porta, '-t', $raiz],
+    // O teste roda com -d extension=gd (o QR-Code do Pix precisa); o site de teste também
+    $gd = extension_loaded('gd') ? ['-d', 'extension=gd'] : [];
+    $proc = proc_open(array_merge([PHP_BINARY], $gd, ['-S', '127.0.0.1:' . $porta, '-t', $raiz]),
                       [['pipe', 'r'], ['file', $log, 'a'], ['file', $log, 'a']], $pipes);
     for ($k = 0; $k < 50 && !($s = @fsockopen('127.0.0.1', $porta, $en, $es, 0.2)); $k++) {
         usleep(100000);

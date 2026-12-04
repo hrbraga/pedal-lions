@@ -172,7 +172,7 @@ function email_instrucoes_mensagem(array $insc, array $ev, string $site, ?array 
         $t[] = $copia;
         $t[] = '';
     }
-    $t[] = 'Para pagar com Pix ou cartão de crédito (até 2x), acesse: ' . $link;
+    $t[] = 'Para ver o QR-Code e pagar com Pix, acesse: ' . $link;
     $t[] = '';
     $t[] = $aviso_prazo;
     $t[] = '';
@@ -204,8 +204,8 @@ function email_instrucoes_mensagem(array $insc, array $ev, string $site, ?array 
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px"><tr>'
         . '<td align="center" bgcolor="#F5B800" style="background:#F5B800;border-radius:6px">'
         . '<a href="' . e($link) . '" target="_blank" style="display:block;padding:13px 16px;color:#0A1E4D;font-weight:bold;font-size:16px;text-decoration:none">'
-        . e('Clique aqui para pagar (Pix ou cartão)') . '</a></td></tr></table>'
-        . '<p style="margin:16px 0 0;color:#55627D;font-size:14px">' . e($aviso_prazo) . ' Cartão de crédito em até 2x.</p>'
+        . e('Clique aqui para pagar com Pix') . '</a></td></tr></table>'
+        . '<p style="margin:16px 0 0;color:#55627D;font-size:14px">' . e($aviso_prazo) . ' A confirmação chega por e-mail assim que o Pix for pago.</p>'
         . '<p style="margin:20px 0 0"><strong>' . e($org) . '</strong></p>'
         . '</td></tr></table></td></tr></table></body></html>';
 
@@ -315,7 +315,7 @@ function email_enviar(?array $cfg, string $para, string $nome_para, array $msg):
     };
 
     // A conexão com a caixa do domínio falha às vezes por um instante: tenta de novo, com uma pausa,
-    // só quando nem chegou a conectar e enquanto se passaram poucos segundos (o aviso do Mercado Pago espera a resposta).
+    // só quando nem chegou a conectar e enquanto se passaram poucos segundos (quem chamou, como a página de pagamento, espera a resposta).
     $tentativas = 3;
     $t0 = microtime(true);
     for ($n = 1; ; $n++) {

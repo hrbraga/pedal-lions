@@ -1,6 +1,6 @@
 <?php
 /**
- * "Tentar de novo" do modal: gera o Pix de uma inscrição pendente quando o Mercado Pago falhou na hora da inscrição.
+ * "Tentar de novo" do modal: gera o Pix de uma inscrição pendente quando o Sicoob falhou na hora da inscrição.
  * POST c=CODIGO → {"ok": true, "pix": {"copia_cola","qr_base64","expira_em"}} ou {"ok": false, "erro": "..."}.
  */
 require_once __DIR__ . '/includes/funcoes.php';
@@ -19,7 +19,7 @@ $responder = function (int $http, array $dados) {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     $responder(405, ['ok' => false, 'erro' => 'Use POST.']);
 }
-$cfg = mp_config();
+$cfg = sicoob_config();
 if (!$cfg) {
     $responder(503, ['ok' => false, 'erro' => 'Pagamento online indisponível.']);
 }
@@ -44,7 +44,7 @@ try {
 }
 
 if ($pix === null) {
-    $responder(200, ['ok' => false, 'erro' => 'Não foi possível gerar o Pix agora. Tente de novo em instantes ou pague com cartão.']);
+    $responder(200, ['ok' => false, 'erro' => 'Não foi possível gerar o Pix agora. Tente de novo em instantes.']);
 }
 $pix['expira_em'] = date('c', strtotime((string) $pix['expira_em']));
 $responder(200, ['ok' => true, 'pix' => $pix]);

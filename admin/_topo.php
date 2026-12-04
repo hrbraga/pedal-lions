@@ -30,6 +30,9 @@ $logo_admin = imagem_opcional('logo.png');
                     <a href="<?= e($pag['url']) ?>"<?= $menu_ativo === $chave ? ' aria-current="page"' : '' ?>><?= e($pag['rotulo']) ?></a>
                 <?php endif; ?>
             <?php endforeach; ?>
+            <?php if (admin_acesso()['total'] && !admin_acesso()['trocar']): /* só acesso total, fora dos níveis de acesso */ ?>
+                <a href="pix_teste.php"<?= $menu_ativo === 'pix_teste' ? ' aria-current="page"' : '' ?>>Pix de teste</a>
+            <?php endif; ?>
             <a href="conta.php"<?= $menu_ativo === 'conta' ? ' aria-current="page"' : '' ?>>Minha conta</a>
             <a href="../" target="_blank" rel="noopener">Ver site</a>
             <a href="logout.php">Sair (<?= e($_SESSION['admin_usuario'] ?? '') ?>)</a>

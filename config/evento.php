@@ -58,10 +58,13 @@ return [
     // Camiseta oficial (compra opcional, à parte da inscrição)
     'camiseta' => [
         // Modelos e preços (escolhidos na inscrição). Depois do primeiro Salvar no painel, valem os de Dados do Evento.
+        // 'comissao' => false nos modelos que o fornecedor não paga comissão (ex.: camiseta da corrida)
         'modelos'    => [
-            ['slug' => 'curta', 'nome' => 'Manga curta', 'valor' => 130.00],
-            ['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => 150.00],
+            ['slug' => 'curta', 'nome' => 'Manga curta', 'valor' => 130.00, 'comissao' => true],
+            ['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => 150.00, 'comissao' => true],
         ],
+        // Comissão (%) que o fornecedor repassa ao clube sobre as camisetas vendidas
+        'comissao_pct' => 10,
         // Último dia para comprar (inclusive). Para alterar, mude apenas esta data (AAAA-MM-DD).
         'prazo_iso'  => '2027-02-20',
         'tamanhos'   => ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XXG'],

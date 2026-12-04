@@ -117,14 +117,20 @@ contem('instruções: prazo', $mi['texto'], '28/11 às 14h30');
 contem('instruções: vaga liberada', $mi['texto'], 'Depois do prazo, a inscrição expira e a vaga é liberada.');
 contem('instruções: QR no HTML', $mi['html'], 'cid:qr-pix');
 contem('instruções: copia e cola no HTML', $mi['html'], '00020126FALSO1001');
-contem('instruções: botão pagar', $mi['html'], 'Clique aqui para pagar (Pix ou cartão)');
+contem('instruções: botão pagar', $mi['html'], 'Clique aqui para pagar com Pix');
 contem('instruções: link escapado no HTML', $mi['html'], 'inscricao_recebida.php?c=AB12CD34EF&amp;pagar=1');
 confere('instruções: imagem do QR anexada', $mi['imagens_dados']['qr-pix'] ?? null, ['dados' => 'PNGFALSO', 'tipo' => 'image/png']);
 $sem = email_instrucoes_mensagem($pend, $ev, $site, null);
 contem('instruções sem Pix: sem QR', $sem['html'], 'cid:qr-pix', false);
 contem('instruções sem Pix: sem copia e cola', $sem['texto'], '00020126', false);
-contem('instruções sem Pix: botão presente', $sem['html'], 'Clique aqui para pagar (Pix ou cartão)');
+contem('instruções sem Pix: botão presente', $sem['html'], 'Clique aqui para pagar com Pix');
 confere('instruções sem Pix: nenhuma imagem extra', $sem['imagens_dados'], []);
+// Só Pix: nada de cartão nem de parcelamento, nem com nem sem o QR
+foreach (['com Pix' => $mi, 'sem Pix' => $sem] as $rot => $msg) {
+    foreach (['texto', 'html'] as $parte) {
+        confere("e-mail: sem cartão ($rot, $parte)", (bool) preg_match('/cart[ãa]o|2x|parcela/iu', $msg[$parte]), false);
+    }
+}
 $esc = email_instrucoes_mensagem(['nome' => 'Ana <b>&"Zé"'] + $pend, $ev, $site, $pix);
 contem('instruções: nome escapado no HTML', $esc['html'], 'Ana &lt;b&gt;&amp;&quot;Zé&quot;');
 contem('instruções: nome cru no HTML não aparece', $esc['html'], '<b>&', false);

@@ -42,7 +42,8 @@ try {
     $offset        = ($pagina_atual - 1) * $por_pagina;
 
     $st = $pdo->prepare("SELECT id, codigo, nome, cpf, categoria, equipe, camiseta_tamanho, valor_total, status, email_pago_em, pagamento_alerta, pagamento_forma, criado_em,
-                                (SELECT p.metodo FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_metodo,
+                                COALESCE((SELECT p.metodo FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1),
+                                         IF(inscricoes.pagamento_txid IS NOT NULL, 'pix', NULL)) AS pag_metodo,
                                 (SELECT p.parcelas FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_parcelas
                          FROM inscricoes $onde
                          ORDER BY criado_em DESC, id DESC

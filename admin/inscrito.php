@@ -19,12 +19,16 @@ try {
         $sp->execute([':mp' => $i['pagamento_mp_id']]);
         $pag_online = $sp->fetch() ?: null;
     }
-    // Tem pagamento no Mercado Pago? (botão "Conferir no Mercado Pago" para pendentes/expiradas)
-    $tem_pag_mp = false;
+    // Cobranças Pix do Sicoob: a que quitou (pagamento_txid) ou, se nenhuma quitou, a mais recente
+    $cob = null;
+    $cob_ativas = $cob_total = 0;
     if ($i) {
-        $sc = db()->prepare('SELECT COUNT(*) FROM pagamentos WHERE inscricao_id = :id');
-        $sc->execute([':id' => (int) $i['id']]);
-        $tem_pag_mp = (int) $sc->fetchColumn() > 0;
+        $sc = db()->prepare("SELECT * FROM cobrancas WHERE origem = 'inscricao' AND ref_id = :id ORDER BY (txid = :t) DESC, id DESC");
+        $sc->execute([':id' => (int) $i['id'], ':t' => (string) ($i['pagamento_txid'] ?? '')]);
+        $cobs = $sc->fetchAll();
+        $cob = $cobs[0] ?? null;
+        $cob_total = count($cobs);
+        $cob_ativas = count(array_filter($cobs, fn ($c) => $c['status'] === 'ATIVA'));
     }
 } catch (PDOException $e) {
     error_log('Pedal Solidário – erro ao abrir inscrição: ' . $e->getMessage());
@@ -71,7 +75,7 @@ if ($erro_banco): ?>
     </div>
 
     <?php if (!empty($i['pagamento_alerta'])): ?>
-        <p class="adm-aviso adm-aviso--erro" role="alert"><strong>Atenção:</strong> <?= e($i['pagamento_alerta']) ?>. Confira no painel do Mercado Pago.</p>
+        <p class="adm-aviso adm-aviso--erro" role="alert"><strong>Atenção:</strong> <?= e($i['pagamento_alerta']) ?>. Confira no Sicoob.</p>
     <?php endif; ?>
 
     <?php if ($idade < 18): ?>
@@ -87,9 +91,10 @@ if ($erro_banco): ?>
                 'Enviar o e-mail de confirmação para ' . $i['email'] . '?', $i, $voltar_detalhe); ?>
             <?php campo_acao('pendente', 'Voltar para pendente', 'adm-btn--claro', 'Desfazer a confirmação e voltar para pendente?', $i, $voltar_detalhe); ?>
         <?php endif; ?>
-        <?php if ($tem_pag_mp && (in_array($i['status'], ['pendente', 'expirado'], true)
-                || ($i['status'] === 'pago' && empty($i['pagamento_mp_id']) && ($i['pagamento_forma'] ?? '') === 'pix_mp'))): ?>
-            <?php campo_acao('conferir_mp', 'Conferir no Mercado Pago', 'adm-btn--claro', 'Consultar agora no Mercado Pago se esta inscrição foi paga?', $i, $voltar_detalhe); ?>
+        <?php /* Consultar: pendente ou expirada com cobrança, paga à mão como Pix Sicoob ainda sem cobrança ligada, ou qualquer uma com Pix ainda ativo */ ?>
+        <?php if ($cob_ativas > 0 || ($cob_total > 0 && (in_array($i['status'], ['pendente', 'expirado'], true)
+                || ($i['status'] === 'pago' && empty($i['pagamento_txid']) && ($i['pagamento_forma'] ?? '') === 'pix_sicoob')))): ?>
+            <?php campo_acao('consultar_pix', 'Consultar agora', 'adm-btn--claro', 'Consultar agora no Sicoob se o Pix desta inscrição foi pago?', $i, $voltar_detalhe); ?>
         <?php endif; ?>
         <?php if ($i['status'] !== 'cancelado'): ?>
             <?php campo_acao('cancelado', 'Cancelar inscrição', 'adm-btn--claro', 'Cancelar esta inscrição?', $i, $voltar_detalhe); ?>
@@ -134,9 +139,11 @@ if ($erro_banco): ?>
                 <dt>Pago em</dt><dd><?= $i['pago_em'] ? e(data_hora_br($i['pago_em'])) : '—' ?></dd>
                 <?php if (!empty($i['pagamento_mp_id'])): ?>
                     <dt>Pagamento</dt><dd><?php $forma = pagamento_forma_texto($pag_online['metodo'] ?? null, $pag_online['parcelas'] ?? null); ?><?= $forma !== '' ? e($forma) . ' · ' : '' ?>Mercado Pago <code><?= e($i['pagamento_mp_id']) ?></code></dd>
+                <?php elseif (!empty($i['pagamento_txid'])): ?>
+                    <dt>Pagamento</dt><dd>Pix Sicoob · <?= ($i['pagamento_forma'] ?? '') === 'pix_sicoob' ? 'confirmado no painel e ligado à cobrança' : 'pago pelo site' ?></dd>
                 <?php elseif ($i['status'] === 'pago'): ?>
                     <dt>Pagamento</dt>
-                    <dd><?= e(PAGAMENTO_FORMAS[$i['pagamento_forma'] ?? ''] ?? 'forma não informada') ?> · confirmado no painel
+                    <dd><?= e(pagamento_forma_rotulo(null, null, $i['pagamento_forma'] ?? null) ?: 'forma não informada') ?> · confirmado no painel
                         <form method="post" action="acao.php" class="adm-forma-form">
                             <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
                             <input type="hidden" name="id" value="<?= (int) $i['id'] ?>">
@@ -146,6 +153,13 @@ if ($erro_banco): ?>
                             <button class="adm-btn adm-btn--claro adm-btn--mini" type="submit">Salvar forma</button>
                         </form>
                     </dd>
+                <?php endif; ?>
+                <?php if ($cob): ?>
+                    <dt>Pix Sicoob</dt>
+                    <dd><?= e(pagamento_cobranca_situacao((string) $cob['status'], $cob['expira_em'])) ?><?= $cob_total > 1 ? ' (' . $cob_total . ' cobranças; mostrando ' . ($cob['txid'] === ($i['pagamento_txid'] ?? null) ? 'a que quitou' : 'a mais recente') . ')' : '' ?>
+                        · txid <code><?= e($cob['txid']) ?></code>
+                        <?php if (!empty($cob['e2e_id'])): ?>· E2E <code><?= e($cob['e2e_id']) ?></code><?php endif; ?>
+                        <?php if (!empty($cob['pago_em'])): ?>· pago em <?= e(data_hora_br($cob['pago_em'])) ?><?php endif; ?></dd>
                 <?php endif; ?>
                 <?php if (!empty($i['expira_em']) && in_array($i['status'], ['pendente', 'expirado'], true)): ?>
                     <dt>Prazo para pagar</dt><dd><?= e(data_hora_br($i['expira_em'])) ?><?= $i['status'] === 'expirado' ? ' (vencido)' : '' ?></dd>

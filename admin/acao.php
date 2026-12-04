@@ -1,7 +1,7 @@
 <?php
 /**
- * Ações sobre uma inscrição: confirmar pagamento (com a forma), corrigir a forma, reabrir (voltar a pendente), cancelar, excluir ou
- * enviar de novo o e-mail de pagamento confirmado.
+ * Ações sobre uma inscrição: confirmar pagamento (com a forma), corrigir a forma, reabrir (voltar a pendente), cancelar, excluir,
+ * enviar de novo o e-mail de pagamento confirmado ou consultar agora o Pix no Sicoob.
  */
 require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../includes/email_pagamento.php';
@@ -20,12 +20,30 @@ if (!csrf_valido(post_txt('csrf'))) {
     exit;
 }
 
+/**
+ * Depois de aplicar o que o Sicoob disse: texto a acrescentar à mensagem se a inscrição ficou ligada a uma cobrança
+ * ou ganhou alerta novo ('' se nada mudou). $st é a consulta da inscrição por id.
+ */
+function aviso_pix(PDOStatement $st, int $id, array $antes): string
+{
+    $st->execute([':id' => $id]);
+    $depois = $st->fetch() ?: [];
+    $aviso = '';
+    if ((string) ($depois['pagamento_txid'] ?? '') !== '' && (string) $antes['pagamento_txid'] === '') {
+        $aviso .= ' Pix do Sicoob já pago, ligado à inscrição.';
+    }
+    if ((string) ($depois['pagamento_alerta'] ?? '') !== (string) $antes['pagamento_alerta'] && (string) ($depois['pagamento_alerta'] ?? '') !== '') {
+        $aviso .= ' Atenção: ' . $depois['pagamento_alerta'] . '.';
+    }
+    return $aviso;
+}
+
 $id   = (int) ($_POST['id'] ?? 0);
 $acao = post_txt('acao');
 
 try {
     $pdo = db();
-    $st = $pdo->prepare('SELECT id, codigo, nome, email, cpf, categoria, status, pago_em, email_pago_em, expira_em, pagamento_mp_id, pagamento_forma FROM inscricoes WHERE id = :id');
+    $st = $pdo->prepare('SELECT id, codigo, nome, email, cpf, categoria, status, pago_em, email_pago_em, expira_em, pagamento_mp_id, pagamento_txid, pagamento_forma, pagamento_alerta FROM inscricoes WHERE id = :id');
     $st->execute([':id' => $id]);
     $insc = $st->fetch();
 
@@ -58,34 +76,43 @@ try {
             }
             $pdo->prepare("UPDATE inscricoes SET status = 'pago', pago_em = COALESCE(pago_em, NOW()), pagamento_forma = :f WHERE id = :id")->execute([':f' => $forma, ':id' => $id]);
             liberar_trava_vagas($pdo, $trava);
-            $aviso_mp = pagamento_aviso_pix_mp($pdo, $id, $forma);
-            pagamento_cancelar_pix_pendentes($pdo, mp_config(), $id); // pagou por fora: o Pix do site deixa de valer
+            // Pagou por fora: o Pix do site deixa de valer. Se a cobrança já tinha sido paga, ela é aplicada
+            // (marcada como "Pix Sicoob" ela é ligada à inscrição; com outra forma vira alerta de duplicidade).
+            pagamento_cancelar_pix_pendentes($pdo, sicoob_config(), $id, '', vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());
+            $aviso_pix = aviso_pix($st, $id, $insc);
             // Avisa o atleta por e-mail uma vez só (reconfirmar depois de voltar a pendente não reenvia)
             if (!empty($insc['email_pago_em'])) {
-                flash('ok', 'Pagamento confirmado: ' . $insc['nome'] . '. O e-mail de confirmação já tinha sido enviado.' . $aviso_mp);
+                flash('ok', 'Pagamento confirmado: ' . $insc['nome'] . '. O e-mail de confirmação já tinha sido enviado.' . $aviso_pix);
                 break;
             }
             $erro = email_pago_enviar($pdo, $id, email_site_base($_SERVER), email_config());
             if ($erro === null) {
-                flash('ok', 'Pagamento confirmado: ' . $insc['nome'] . '. E-mail enviado para ' . $insc['email'] . '.' . $aviso_mp);
+                flash('ok', 'Pagamento confirmado: ' . $insc['nome'] . '. E-mail enviado para ' . $insc['email'] . '.' . $aviso_pix);
             } else {
-                flash('erro', 'Pagamento confirmado: ' . $insc['nome'] . '. O e-mail não foi enviado (' . email_motivo_curto($erro) . '). Use "Reenviar e-mail de confirmação" na inscrição.' . $aviso_mp);
+                flash('erro', 'Pagamento confirmado: ' . $insc['nome'] . '. O e-mail não foi enviado (' . email_motivo_curto($erro) . '). Use "Reenviar e-mail de confirmação" na inscrição.' . $aviso_pix);
             }
             break;
 
         case 'forma':
-            // Corrige a forma de uma inscrição paga pelo painel (a paga pelo site já tem a forma do Mercado Pago)
+            // Corrige a forma de uma inscrição paga pelo painel (a paga pelo site já tem a forma: Pix Sicoob ou Mercado Pago)
             $forma = post_txt('forma');
-            if ($insc['status'] !== 'pago' || (string) $insc['pagamento_mp_id'] !== '') {
+            if ($insc['status'] !== 'pago' || (string) $insc['pagamento_mp_id'] !== '' || (string) $insc['pagamento_txid'] !== '') {
                 flash('erro', 'Só dá para escolher a forma de uma inscrição paga confirmada pelo painel.');
                 break;
             }
-            if (!isset(PAGAMENTO_FORMAS[$forma])) {
+            // Forma antiga (Pix Mercado Pago) só vale se já era a desta inscrição: salvar de novo não muda nada
+            if (!isset(PAGAMENTO_FORMAS[$forma]) && !($forma !== '' && $forma === (string) $insc['pagamento_forma'])) {
                 flash('erro', 'Escolha a forma de pagamento.');
                 break;
             }
             $pdo->prepare('UPDATE inscricoes SET pagamento_forma = :f WHERE id = :id')->execute([':f' => $forma, ':id' => $id]);
-            flash('ok', 'Forma de pagamento: ' . PAGAMENTO_FORMAS[$forma] . '.' . pagamento_aviso_pix_mp($pdo, $id, $forma));
+            $aviso = '';
+            if ($forma === 'pix_sicoob' && ($cfg_sic = sicoob_config())) {
+                // Marcada como Pix Sicoob: procura agora a cobrança paga para ligar à inscrição
+                pagamento_consultar($pdo, $cfg_sic, ['pagamento_forma' => $forma] + $insc, vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());
+                $aviso = aviso_pix($st, $id, $insc);
+            }
+            flash('ok', 'Forma de pagamento: ' . pagamento_forma_rotulo(null, null, $forma) . '.' . $aviso);
             break;
 
         case 'email_pago':
@@ -109,7 +136,7 @@ try {
 
         case 'cancelado':
             $pdo->prepare("UPDATE inscricoes SET status = 'cancelado' WHERE id = :id")->execute([':id' => $id]);
-            pagamento_cancelar_pix_pendentes($pdo, mp_config(), $id); // inscrição cancelada não recebe mais pelo Pix
+            pagamento_cancelar_pix_pendentes($pdo, sicoob_config(), $id, '', vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config()); // inscrição cancelada não recebe mais pelo Pix
             flash('ok', 'Inscrição de ' . $insc['nome'] . ' cancelada.');
             break;
 
@@ -129,27 +156,40 @@ try {
             header('Location: painel.php');
             exit;
 
-        case 'conferir_mp':
-            // Consulta o Mercado Pago agora (aviso perdido, Pix pago com a página fechada)
-            $cfg_mp = mp_config();
-            if (!$cfg_mp) {
-                flash('erro', 'Pagamento online não configurado (config/mercadopago.php).');
+        case 'consultar_pix':
+            // Consulta o Sicoob agora (Pix pago com a página fechada, antes do cron passar). Vale para pendente, expirada
+            // e paga com cobrança que sobrou; cada cobrança continua com o limite de uma consulta a cada 10 s.
+            $cfg_sic = sicoob_config();
+            if (!$cfg_sic) {
+                flash('erro', 'Pagamento online não configurado (config/sicoob.php).');
                 break;
             }
-            $pdo->prepare('UPDATE pagamentos SET consultado_em = NULL WHERE inscricao_id = :id')->execute([':id' => $id]);
-            pagamento_consultar($pdo, $cfg_mp, $insc, vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());
+            $resumo = null;
+            $consultadas = pagamento_consultar($pdo, $cfg_sic, $insc, vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config(), $resumo);
             $st->execute([':id' => $id]);
             $depois = $st->fetch();
-            $mudou = $depois['status'] !== $insc['status'] || (string) $depois['pagamento_mp_id'] !== (string) $insc['pagamento_mp_id'];
-            flash('ok', !$mudou ? 'Conferido no Mercado Pago: nenhum pagamento aprovado.' : 'Conferido no Mercado Pago: pagamento encontrado e aplicado.');
+            if ((string) $depois['pagamento_alerta'] !== (string) $insc['pagamento_alerta'] && (string) $depois['pagamento_alerta'] !== '') {
+                flash('erro', 'Conferido no Sicoob: ' . $depois['pagamento_alerta'] . '.');
+            } elseif ($depois['status'] !== $insc['status'] || (string) $depois['pagamento_txid'] !== (string) $insc['pagamento_txid']) {
+                flash('ok', 'Conferido no Sicoob: pagamento encontrado e aplicado.');
+            } elseif ($consultadas === 0 && $resumo['falhas'] > 0) {
+                flash('erro', 'Não foi possível consultar o Sicoob agora. Tente de novo em instantes.');
+            } elseif ($consultadas === 0 && $resumo['recentes'] > 0) {
+                flash('erro', 'O Pix desta inscrição foi consultado há menos de 10 s — aguarde e tente de novo.');
+            } elseif ($consultadas === 0) {
+                flash('ok', 'Esta inscrição não tem Pix do Sicoob aguardando confirmação.');
+            } else {
+                flash('ok', 'Conferido no Sicoob: nenhum Pix pago.');
+            }
             break;
 
         default:
             flash('erro', 'Ação inválida.');
     }
-} catch (PDOException $e) {
+} catch (Throwable $e) {
+    // Banco fora do ar ou trava de vagas ocupada (RuntimeException da confirmação do Pix): mensagem amigável, sem página de erro
     error_log('Pedal Solidário – erro na ação do painel: ' . $e->getMessage());
-    flash('erro', 'Não foi possível concluir a ação.' . (banco_debug() ? ' ' . $e->getMessage() : ''));
+    flash('erro', 'Não foi possível concluir a ação agora. Tente de novo em instantes.' . (banco_debug() ? ' ' . $e->getMessage() : ''));
 }
 
 header('Location: ' . $voltar);
