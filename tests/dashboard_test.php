@@ -60,10 +60,13 @@ confere('equipes e sem equipe', [$r['equipes'], $r['sem_equipe']], [[
 confere('por dia', $r['por_dia'], [['data' => '2026-12-01', 'qtd' => 2], ['data' => '2026-12-02', 'qtd' => 2]]);
 
 // Forma de pagamento (só pagas): Pix e cartão do Mercado Pago, formas do painel, cortesias (forma ou cupom de 100%)
-$f = function (string $status, ?string $metodo, ?string $forma, ?int $cupom = null, float $insc = 85.0, float $desc = 0.0) {
+$f = function (string $status, ?string $metodo, ?string $forma, ?int $cupom = null, float $insc = 85.0, float $desc = 0.0, ?string $txid = null) {
     return ['status' => $status, 'pag_metodo' => $metodo, 'pagamento_forma' => $forma, 'cupom_id' => $cupom,
-            'valor_inscricao' => $insc, 'valor_desconto' => $desc];
+            'valor_inscricao' => $insc, 'valor_desconto' => $desc, 'pagamento_txid' => $txid];
 };
+confere('grupo: Pix Sicoob pelo site', dash_forma_grupo($f('pago', 'pix', null, null, 85.0, 0.0, 'TX1')), 'Pix Sicoob');
+confere('grupo: Pix Sicoob marcado no painel', dash_forma_grupo($f('pago', null, 'pix_sicoob')), 'Pix Sicoob');
+confere('grupo: Pix Sicoob marcado e ligado à cobrança', dash_forma_grupo($f('pago', 'pix', 'pix_sicoob', null, 85.0, 0.0, 'TX2')), 'Pix Sicoob');
 confere('grupo: Pix pelo site', dash_forma_grupo($f('pago', 'pix', null)), 'Pix Mercado Pago');
 confere('grupo: Pix Mercado Pago marcado no painel', dash_forma_grupo($f('pago', null, 'pix_mp')), 'Pix Mercado Pago');
 confere('grupo: cartão pelo site', dash_forma_grupo($f('pago', 'visa', null)), 'Cartão Mercado Pago');
@@ -78,11 +81,13 @@ confere('grupo: pendente não entra', dash_forma_grupo($f('pendente', 'pix', nul
 $rf = dash_resumo([
     $f('pago', 'pix', null), $f('pago', 'pix', null), $f('pago', null, 'pix_mp'), $f('pago', 'master', null),
     $f('pago', null, 'dinheiro'), $f('pago', null, 'cortesia'), $f('pago', null, null, 3, 85.0, 85.0),
+    $f('pago', 'pix', null, null, 85.0, 0.0, 'TX1'), $f('pago', null, 'pix_sicoob'),
     $f('pendente', null, null), $f('cancelado', null, 'dinheiro'),
 ], $cats, $modelos, $tamanhos, '2027-03-14', 0);
 confere('formas: só as que têm, mais usadas primeiro', $rf['formas'], [
     ['rotulo' => 'Pix Mercado Pago', 'pagas' => 3, 'pendentes' => 0],
     ['rotulo' => 'Cortesias', 'pagas' => 2, 'pendentes' => 0],
+    ['rotulo' => 'Pix Sicoob', 'pagas' => 2, 'pendentes' => 0],
     ['rotulo' => 'Cartão Mercado Pago', 'pagas' => 1, 'pendentes' => 0],
     ['rotulo' => 'Dinheiro', 'pagas' => 1, 'pendentes' => 0]]);
 confere('formas: sem pagas, vazio', dash_resumo([$f('pendente', null, null)], $cats, $modelos, $tamanhos, '2027-03-14', 0)['formas'], []);

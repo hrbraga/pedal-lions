@@ -39,8 +39,24 @@ confere('situação: pago sem pagamento online', pagamento_forma_situacao('pago'
 confere('situação: pendente não mostra forma', pagamento_forma_situacao('pendente', 'pix', 1), '');
 confere('situação: cancelado não mostra forma', pagamento_forma_situacao('cancelado', null, null), '');
 confere('formas manuais', array_values(PAGAMENTO_FORMAS),
-    ['Dinheiro', 'Pix direto', 'Pix Mercado Pago', 'Transferência', 'Cartão (maquininha)', 'Cortesia']);
-confere('formas: chaves', array_keys(PAGAMENTO_FORMAS), ['dinheiro', 'pix_direto', 'pix_mp', 'transferencia', 'cartao_maquininha', 'cortesia']);
+    ['Dinheiro', 'Pix direto', 'Pix Sicoob', 'Transferência', 'Cartão (maquininha)', 'Cortesia']);
+confere('formas: chaves', array_keys(PAGAMENTO_FORMAS), ['dinheiro', 'pix_direto', 'pix_sicoob', 'transferencia', 'cartao_maquininha', 'cortesia']);
+confere('formas antigas (só para exibir)', PAGAMENTO_FORMAS_ANTIGAS, ['pix_mp' => 'Pix Mercado Pago']);
+confere('rótulo: forma antiga pix_mp', pagamento_forma_rotulo(null, null, 'pix_mp'), 'Pix Mercado Pago');
+confere('rótulo: manual Pix Sicoob', pagamento_forma_rotulo(null, null, 'pix_sicoob'), 'Pix Sicoob');
+confere('situação: forma antiga pix_mp', pagamento_forma_situacao('pago', null, null, 'pix_mp'), 'Pix Mercado Pago');
+confere('situação: paga pelo Sicoob', pagamento_forma_situacao('pago', 'pix', null, null), 'Pix');
+confere('select: sem a forma antiga', str_contains(pagamento_forma_select(), 'pix_mp'), false);
+confere('select: forma antiga atual continua escolhida', str_contains(pagamento_forma_select('pix_mp'), '<option value="pix_mp" selected>Pix Mercado Pago</option>'), true);
+confere('select: Pix Sicoob', str_contains(pagamento_forma_select('pix_sicoob'), '<option value="pix_sicoob" selected>Pix Sicoob</option>'), true);
+// Situação da cobrança no painel
+confere('cobrança: ativa no prazo', pagamento_cobranca_situacao('ATIVA', date('Y-m-d H:i:s', time() + 600)), 'aguardando pagamento');
+confere('cobrança: ativa sem prazo', pagamento_cobranca_situacao('ATIVA', null), 'aguardando pagamento');
+confere('cobrança: ativa vencida', pagamento_cobranca_situacao('ATIVA', date('Y-m-d H:i:s', time() - 60)), 'vencida');
+confere('cobrança: paga', pagamento_cobranca_situacao('CONCLUIDA', null), 'paga');
+confere('cobrança: removida', pagamento_cobranca_situacao('REMOVIDA_PELO_USUARIO_RECEBEDOR', null), 'cancelada');
+confere('cobrança: removida pelo PSP', pagamento_cobranca_situacao('REMOVIDA_PELO_PSP', null), 'cancelada');
+confere('cobrança: status desconhecido', pagamento_cobranca_situacao('XYZ', null), 'XYZ');
 confere('situação: pago em dinheiro no painel', pagamento_forma_situacao('pago', null, null, 'dinheiro'), 'Dinheiro');
 confere('situação: pagamento online vale mais que a forma manual', pagamento_forma_situacao('pago', 'pix', 1, 'pix_mp'), 'Pix');
 confere('situação: forma desconhecida vira "no painel"', pagamento_forma_situacao('pago', null, null, 'xyz'), 'no painel');
@@ -411,6 +427,17 @@ try {
     sic_pagar($tm2b);
     confere('segunda cobrança paga depois de ligada → duplicidade', pagamento_cobranca_aplicar($pdo, sic_cob($tm2b), [], $site, null), 'duplicidade');
 
+    // Review Focus 5: o admin confirma à mão como "Pix Sicoob" uma inscrição cuja cobrança já foi paga (o site ainda não sabe).
+    // O painel faz como admin/acao.php: marca paga com a forma e manda cancelar os Pix que ainda valem.
+    $m3 = insc_teste(['cpf' => '90000000033'], 'NOW() + INTERVAL 1 HOUR');
+    $tm3 = gerar($m3);
+    sic_pagar($tm3);
+    $pdo->prepare("UPDATE inscricoes SET status = 'pago', pago_em = NOW(), pagamento_forma = 'pix_sicoob' WHERE id = :id")->execute([':id' => $m3]);
+    confere('manual pix_sicoob com cobrança já paga: nada a cancelar', pagamento_cancelar_pix_pendentes($pdo, $cfg_sic, $m3, '', [], $site, null), 0);
+    $l = linha($m3);
+    confere('manual pix_sicoob com cobrança já paga vira vinculado', [$l['status'], $l['pagamento_txid'], $l['pagamento_alerta'], cob_db($tm3)['status'] ?? null],
+        ['pago', $tm3, null, 'CONCLUIDA']);
+
     // "Conferir" numa paga à mão: só procura o Pix se a forma for Pix Sicoob
     $m4 = insc_teste(['cpf' => '90000000035', 'status' => 'pago', 'pago_em' => date('Y-m-d H:i:s')]);
     $tm4 = cob_extra($m4);
@@ -521,6 +548,34 @@ try {
     $g2 = sic_pedidos('GET');
     pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
     confere('cron: rodar de novo logo em seguida não consulta de novo', sic_pedidos('GET'), $g2);
+
+    // ---- Pix de teste do painel (R$ 0,01, origem 'pedido', ref_id 0): nunca mexe em inscrição ----
+    $tt = 'TSTPG' . substr(sicoob_txid(), 0, 27);
+    $r = pagamento_pix_teste_criar($pdo, $cfg_sic, '52998224725', 'Admin Teste', $tt);
+    confere('pix teste: criado', is_array($r) ? $r['txid'] : $r, $tt);
+    $ct = cob_db($tt);
+    confere('pix teste: linha', [$ct['origem'] ?? null, (int) ($ct['ref_id'] ?? -1), $ct['valor'] ?? null, $ct['status'] ?? null], ['pedido', 0, '0.01', 'ATIVA']);
+    confere('pix teste: QR e copia e cola', [!empty($ct['qr_base64']), !empty($ct['copia_cola'])], [true, true]);
+    confere('pix teste: vence em 10 min', abs(strtotime((string) $ct['expira_em']) - (time() + 600)) <= 5, true);
+    confere('pix teste: valor no Sicoob', sic_cob($tt)['valor']['original'] ?? null, '0.01');
+    confere('pix teste: é o último', pagamento_pix_teste_ultimo($pdo)['txid'] ?? null, $tt);
+    confere('pix teste: consulta logo depois de criar espera os 10 s', is_string(pagamento_pix_teste_consultar($pdo, $cfg_sic, $tt)), true);
+    $pdo->exec("UPDATE cobrancas SET consultado_em = NULL WHERE txid = '$tt'");
+    pagamento_consultar_pendentes($pdo, $cfg_sic, [], $site, null);
+    confere('pix teste: o cron não consulta', cob_db($tt)['consultado_em'], null);
+    sic_pagar($tt);
+    confere('pix teste: consultar', pagamento_pix_teste_consultar($pdo, $cfg_sic, $tt), null);
+    $ct = cob_db($tt);
+    confere('pix teste: paga', [$ct['status'], $ct['valor_pago'], !empty($ct['e2e_id']), !empty($ct['pago_em'])], ['CONCLUIDA', '0.01', true, true]);
+    confere('pix teste: nenhuma inscrição ligada', (int) $pdo->query("SELECT COUNT(*) FROM inscricoes WHERE pagamento_txid = '$tt'")->fetchColumn(), 0);
+    $g = sic_pedidos('GET');
+    confere('pix teste: consultar de novo logo em seguida recusa', is_string(pagamento_pix_teste_consultar($pdo, $cfg_sic, $tt)), true);
+    confere('pix teste: e não chama a API', sic_pedidos('GET'), $g);
+    $ti = gerar(insc_teste(['cpf' => '90000000034'], 'NOW() + INTERVAL 1 HOUR'));
+    confere('pix teste: não consulta cobrança de inscrição', is_string(pagamento_pix_teste_consultar($pdo, $cfg_sic, $ti)), true);
+    confere('pix teste: CPF inválido recusado', is_string(pagamento_pix_teste_criar($pdo, $cfg_sic, '123', 'Admin')), true);
+    $cfg_morto = ['api' => 'http://127.0.0.1:' . PORTA_MORTA, 'auth' => 'http://127.0.0.1:' . PORTA_MORTA . '/token', 'client_id' => 'morto-pixteste'] + $cfg_sic;
+    confere('pix teste: Sicoob fora do ar devolve o motivo', is_string(pagamento_pix_teste_criar($pdo, $cfg_morto, '52998224725', 'Admin', 'TSTPG' . substr(sicoob_txid(), 0, 27))), true);
 
     // ---- Cancelar o Pix que ainda vale (pagou por fora ou foi cancelada) ----
     $pc = insc_teste(['cpf' => '90000000044'], 'NOW() + INTERVAL 1 HOUR');

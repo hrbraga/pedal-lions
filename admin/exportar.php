@@ -19,7 +19,8 @@ function celula(?string $v): string
 
 try {
     $st = db()->prepare("SELECT inscricoes.*,
-            (SELECT p.metodo FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_metodo,
+            COALESCE((SELECT p.metodo FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1),
+                     IF(inscricoes.pagamento_txid IS NOT NULL, 'pix', NULL)) AS pag_metodo,
             (SELECT p.parcelas FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_parcelas
         FROM inscricoes $onde ORDER BY nome ASC");
     $st->execute($params);

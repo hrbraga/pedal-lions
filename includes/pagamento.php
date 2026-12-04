@@ -68,17 +68,20 @@ function pagamento_forma_texto(?string $metodo, $parcelas): string
 const PAGAMENTO_FORMAS = [
     'dinheiro'          => 'Dinheiro',
     'pix_direto'        => 'Pix direto',
-    'pix_mp'            => 'Pix Mercado Pago',
+    'pix_sicoob'        => 'Pix Sicoob',
     'transferencia'     => 'Transferência',
     'cartao_maquininha' => 'Cartão (maquininha)',
     'cortesia'          => 'Cortesia',
 ];
 
-/** Forma de pagamento para ficha/CSV: a do pagamento online; senão a escolhida no painel; senão ''. */
+/** Formas que não se escolhem mais, mas continuam gravadas em inscrições antigas (só para exibir). */
+const PAGAMENTO_FORMAS_ANTIGAS = ['pix_mp' => 'Pix Mercado Pago'];
+
+/** Forma de pagamento para ficha/CSV: a do pagamento online; senão a escolhida no painel (atual ou antiga); senão ''. */
 function pagamento_forma_rotulo(?string $metodo, $parcelas, ?string $forma): string
 {
     $online = pagamento_forma_texto($metodo, $parcelas);
-    return $online !== '' ? $online : (PAGAMENTO_FORMAS[(string) $forma] ?? '');
+    return $online !== '' ? $online : (PAGAMENTO_FORMAS[(string) $forma] ?? PAGAMENTO_FORMAS_ANTIGAS[(string) $forma] ?? '');
 }
 
 /** Forma de pagamento ao lado do selo "Pago" na lista do painel; paga sem forma conhecida = 'no painel'. */
@@ -91,14 +94,36 @@ function pagamento_forma_situacao(string $status, ?string $metodo, $parcelas, ?s
     return $rotulo !== '' ? $rotulo : 'no painel';
 }
 
-/** Seletor da forma de pagamento para os formulários do painel (obrigatório). */
+/**
+ * Seletor da forma de pagamento para os formulários do painel (obrigatório). Uma forma antiga só aparece se for a
+ * atual da inscrição (salvar de novo não obriga a trocar).
+ */
 function pagamento_forma_select(?string $atual = null): string
 {
+    $formas = PAGAMENTO_FORMAS;
+    if ($atual !== null && isset(PAGAMENTO_FORMAS_ANTIGAS[$atual])) {
+        $formas[$atual] = PAGAMENTO_FORMAS_ANTIGAS[$atual];
+    }
     $html = '<select name="forma" required aria-label="Forma de pagamento" class="adm-forma-sel"><option value="">Forma de pagamento…</option>';
-    foreach (PAGAMENTO_FORMAS as $chave => $rotulo) {
+    foreach ($formas as $chave => $rotulo) {
         $html .= '<option value="' . e($chave) . '"' . ($chave === $atual ? ' selected' : '') . '>' . e($rotulo) . '</option>';
     }
     return $html . '</select>';
+}
+
+/** Situação de uma cobrança Pix do Sicoob em palavras, para o painel. */
+function pagamento_cobranca_situacao(string $status, ?string $expira_em): string
+{
+    if ($status === 'ATIVA') {
+        return $expira_em !== null && $expira_em !== '' && strtotime($expira_em) <= time() ? 'vencida' : 'aguardando pagamento';
+    }
+    if ($status === 'CONCLUIDA') {
+        return 'paga';
+    }
+    if (str_starts_with($status, 'REMOVIDA')) {
+        return 'cancelada';
+    }
+    return $status;
 }
 
 /** Tira do alerta da inscrição o trecho de duplicidade de um pagamento (outros avisos ficam). */
@@ -444,4 +469,78 @@ function pagamento_consultar_pendentes(PDO $pdo, array $cfg, array $vagas, strin
         }
     }
     return $res;
+}
+
+/* ---------- Pix de teste do painel (R$ 0,01) ---------- */
+
+/** Valor e validade do Pix de teste: um centavo, 10 minutos. */
+const PIX_TESTE_VALOR    = 0.01;
+const PIX_TESTE_SEGUNDOS = 600;
+
+/**
+ * Cria no Sicoob um Pix de teste de R$ 0,01 (para o admin conferir que o dinheiro cai na conta) e guarda em cobrancas
+ * com origem 'pedido' e ref_id 0: nenhuma consulta de inscrição (página, cron, painel) olha para essas linhas.
+ * Devolve a linha gravada ou o motivo curto. $txid só para os testes (por padrão um novo).
+ */
+function pagamento_pix_teste_criar(PDO $pdo, array $cfg, string $cpf, string $nome, ?string $txid = null)
+{
+    require_once __DIR__ . '/qrcode.php';
+    $cpf  = preg_replace('/\D/', '', $cpf);
+    $nome = mb_substr(trim(preg_replace('/\s+/u', ' ', $nome)), 0, 200);
+    if (!cpf_valido($cpf)) {
+        return 'informe um CPF válido de quem vai pagar';
+    }
+    if (mb_strlen($nome) < 3) {
+        return 'informe o nome de quem vai pagar';
+    }
+    $txid = $txid ?? sicoob_txid();
+    $r = sicoob_criar_cob($cfg, $txid, PIX_TESTE_VALOR, PIX_TESTE_SEGUNDOS, $cpf, $nome, 'Pix de teste do painel');
+    $copia = is_array($r['dados']) ? sicoob_copia_cola($r['dados']) : null;
+    if ($r['erro'] !== null || $copia === null) {
+        error_log('Pedal Solidário – Pix de teste não gerado: ' . ($r['erro'] ?? 'resposta inesperada'));
+        return $r['erro'] ?? 'resposta inesperada do Sicoob';
+    }
+    // consultado_em = agora: a primeira consulta só depois de 10 s (ninguém paga antes disso)
+    $pdo->prepare("INSERT INTO cobrancas (txid, origem, ref_id, valor, status, copia_cola, qr_base64, expira_em, consultado_em)
+                   VALUES (:t, 'pedido', 0, :v, :s, :c, :qr, NOW() + INTERVAL " . PIX_TESTE_SEGUNDOS . " SECOND, NOW())")
+        ->execute([
+            ':t'  => $txid,
+            ':v'  => PIX_TESTE_VALOR,
+            ':s'  => mb_substr((string) ($r['dados']['status'] ?? 'ATIVA'), 0, 40),
+            ':c'  => $copia,
+            ':qr' => qr_png_base64($copia),
+        ]);
+    return pagamento_pix_teste_ultimo($pdo) ?? 'Pix de teste não gravado';
+}
+
+/** O Pix de teste mais recente (linha de cobrancas) ou null. */
+function pagamento_pix_teste_ultimo(PDO $pdo): ?array
+{
+    return $pdo->query("SELECT * FROM cobrancas WHERE origem = 'pedido' AND ref_id = 0 ORDER BY id DESC LIMIT 1")->fetch() ?: null;
+}
+
+/**
+ * Pergunta ao Sicoob como está o Pix de teste e grava na linha de cobrancas (status, id fim a fim, valor, horário).
+ * Nunca aplica em inscrição. No máximo a cada 10 s, como as outras cobranças. null = consultado; senão o motivo.
+ */
+function pagamento_pix_teste_consultar(PDO $pdo, array $cfg, string $txid): ?string
+{
+    $marca = $pdo->prepare("UPDATE cobrancas SET consultado_em = NOW()
+                            WHERE txid = :t AND origem = 'pedido' AND ref_id = 0
+                              AND (consultado_em IS NULL OR consultado_em < NOW() - INTERVAL 10 SECOND)");
+    $marca->execute([':t' => $txid]);
+    if ($marca->rowCount() === 0) {
+        return 'Pix de teste não encontrado ou consultado há menos de 10 segundos';
+    }
+    $r = sicoob_consultar_cob($cfg, $txid);
+    if ($r['http'] !== 200 || !is_array($r['dados'])) {
+        return $r['erro'] ?? 'resposta inesperada do Sicoob';
+    }
+    $pix = array_values(array_filter((array) ($r['dados']['pix'] ?? []), 'is_array'));
+    $valor_pago = null;
+    if ($pix) {
+        $valor_pago = round(array_sum(array_map(fn ($p) => (float) ($p['valor'] ?? 0), $pix)), 2);
+    }
+    pagamento_cobranca_registrar($pdo, $txid, (string) ($r['dados']['status'] ?? ''), $pix, $valor_pago);
+    return null;
 }

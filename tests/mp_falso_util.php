@@ -1,10 +1,11 @@
 <?php
 /**
- * Ajudantes dos testes para subir o Mercado Pago falso (tests/mp_falso.php) e ler o que ele recebeu.
+ * Ajudantes dos testes para subir um servidor falso (hoje o Sicoob falso, tests/sicoob_falso.php, e o próprio site)
+ * e esperar ficar de pé. O nome mp_falso_* ficou da época do Mercado Pago.
  */
 
-/** Sobe o servidor falso (por padrão o do Mercado Pago; ou outro script, como sicoob_falso.php) na porta e espera ficar de pé. Devolve o processo (feche com mp_falso_parar). */
-function mp_falso_subir(int $porta, string $script = 'mp_falso.php')
+/** Sobe o servidor falso (por padrão o Sicoob falso) na porta e espera ficar de pé. Devolve o processo (feche com mp_falso_parar). */
+function mp_falso_subir(int $porta, string $script = 'sicoob_falso.php')
 {
     @unlink(sys_get_temp_dir() . '/mp_falso_' . $porta . '.json');
     $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $porta, __DIR__ . '/' . $script],

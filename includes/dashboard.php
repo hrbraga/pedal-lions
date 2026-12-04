@@ -19,7 +19,8 @@ function dash_idade(string $nascimento, string $data_evento): int
 
 /**
  * Grupo da forma de pagamento de uma inscrição paga (null se não paga). Cupom que cobre a inscrição inteira conta
- * como cortesia, mesmo que a camiseta tenha sido paga; Pix do site e "Pix Mercado Pago" marcado no painel se juntam.
+ * como cortesia, mesmo que a camiseta tenha sido paga. Pix do Sicoob pelo site e "Pix Sicoob" marcado no painel se juntam;
+ * o histórico do Mercado Pago (Pix pelo site antigo e "Pix Mercado Pago" marcado no painel) continua no grupo dele.
  */
 function dash_forma_grupo(array $i): ?string
 {
@@ -31,6 +32,10 @@ function dash_forma_grupo(array $i): ?string
     if ($forma === 'cortesia' || $cupom_total) {
         return 'Cortesias';
     }
+    // Pix do Sicoob: pago pelo site (cobrança ligada) ou marcado no painel como "Pix Sicoob"
+    if (!empty($i['pagamento_txid']) || $forma === 'pix_sicoob') {
+        return 'Pix Sicoob';
+    }
     $metodo = (string) ($i['pag_metodo'] ?? '');
     if ($metodo === 'pix' || ($metodo === '' && $forma === 'pix_mp')) {
         return 'Pix Mercado Pago';
@@ -38,7 +43,7 @@ function dash_forma_grupo(array $i): ?string
     if ($metodo !== '') {
         return 'Cartão Mercado Pago';
     }
-    return PAGAMENTO_FORMAS[$forma] ?? 'Não informada';
+    return PAGAMENTO_FORMAS[$forma] ?? PAGAMENTO_FORMAS_ANTIGAS[$forma] ?? 'Não informada';
 }
 
 function dash_faixa(int $idade): string
@@ -54,7 +59,7 @@ function dash_faixa(int $idade): string
 /**
  * Resumo para o dashboard.
  * $inscricoes: linhas com status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em
- *              e, para a forma de pagamento, pag_metodo, pagamento_forma, cupom_id, valor_inscricao, valor_desconto.
+ *              e, para a forma de pagamento, pag_metodo, pagamento_txid, pagamento_forma, cupom_id, valor_inscricao, valor_desconto.
  * $vagas = 0 → sem limite (vagas_restantes null).
  */
 function dash_resumo(array $inscricoes, array $categorias, array $modelos, array $tamanhos, string $data_evento, int $vagas): array
@@ -189,7 +194,7 @@ function dash_filtrar(array $inscricoes, array $categorias, string $mod): array
 function dash_inscricoes(PDO $pdo): array
 {
     return $pdo->query("SELECT status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em,
-                               pagamento_forma, cupom_id, valor_inscricao, valor_desconto,
+                               pagamento_forma, pagamento_txid, cupom_id, valor_inscricao, valor_desconto,
                                (SELECT p.metodo FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_metodo
                         FROM inscricoes WHERE status IN ('pago', 'pendente')")->fetchAll();
 }
