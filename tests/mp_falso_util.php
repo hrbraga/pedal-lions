@@ -3,11 +3,11 @@
  * Ajudantes dos testes para subir o Mercado Pago falso (tests/mp_falso.php) e ler o que ele recebeu.
  */
 
-/** Sobe o servidor falso na porta e espera ficar de pé. Devolve o processo (feche com mp_falso_parar). */
-function mp_falso_subir(int $porta)
+/** Sobe o servidor falso (por padrão o do Mercado Pago; ou outro script, como sicoob_falso.php) na porta e espera ficar de pé. Devolve o processo (feche com mp_falso_parar). */
+function mp_falso_subir(int $porta, string $script = 'mp_falso.php')
 {
     @unlink(sys_get_temp_dir() . '/mp_falso_' . $porta . '.json');
-    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $porta, __DIR__ . '/mp_falso.php'],
+    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $porta, __DIR__ . '/' . $script],
                       [['pipe', 'r'], ['file', sys_get_temp_dir() . '/mp_falso_' . $porta . '.log', 'a'], ['file', sys_get_temp_dir() . '/mp_falso_' . $porta . '.log', 'a']], $pipes);
     for ($k = 0; $k < 50 && !($s = @fsockopen('127.0.0.1', $porta, $en, $es, 0.2)); $k++) {
         usleep(100000);

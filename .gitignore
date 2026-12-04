@@ -11,3 +11,6 @@ config/email.php
 config/mercadopago.php
 uploads/causa/
 uploads/camisetas/
+
+# Sicoob (Pix, credenciais e certificado): cada lugar tem os seus (veja config/sicoob.exemplo.php)
+config/sicoob.php
