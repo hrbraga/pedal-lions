@@ -401,5 +401,77 @@ $e['regulamentos'] = ['bike' => "## Teste\n- item", 'corrida' => ''];
 confere('regulamentos salvos', $v($e)['dados']['regulamentos'], ['bike' => "## Teste\n- item", 'corrida' => '']);
 confere('formulário traz os regulamentos', evento_para_formulario(['regulamentos' => ['bike' => 'b', 'corrida' => 'c']] + $atual)['regulamentos'], ['bike' => 'b', 'corrida' => 'c']);
 
+// Loja do evento: produtos extras (bandana etc.) e abertura
+$com_loja = $valida;
+$com_loja['loja'] = ['ativa' => '1', 'produtos' => [
+    ['slug' => '', 'nome' => 'Bandana', 'valor' => '25,00', 'foto' => '', 'tamanhos' => ''],
+]];
+$r = $v($com_loja);
+confere('loja: entrada válida sem erros', $r['erros'], []);
+confere('loja: ativa gravada', $r['dados']['loja']['ativa'], true);
+confere('loja: produto novo (slug do nome, sem tamanhos, comissão padrão true)', $r['dados']['loja']['produtos'],
+    [['slug' => 'bandana', 'nome' => 'Bandana', 'valor' => 25.0, 'foto' => '', 'tamanhos' => [], 'comissao' => true]]);
+confere('loja: sem a seção, fica fechada e sem produtos', $v($valida)['dados']['loja'], ['ativa' => false, 'produtos' => []]);
+
+$e = $com_loja;
+$e['loja']['produtos'][0]['tamanhos'] = ' p, m ,G ';
+$e['loja']['produtos'][0]['comissao'] = '0';
+$e['loja']['produtos'][0]['valor'] = '25';
+$p = $v($e)['dados']['loja']['produtos'][0];
+confere('loja: tamanhos separados por vírgula, em maiúsculas', $p['tamanhos'], ['P', 'M', 'G']);
+confere('loja: caixinha desmarcada não gera comissão', $p['comissao'], false);
+
+$e = $com_loja; $e['loja']['produtos'][0]['nome'] = '';
+confere('loja: produto sem nome', isset($v($e)['erros']['loja.produtos.0.nome']), true);
+foreach (['0', '0,00', 'abc', ''] as $valor_ruim) {
+    $e = $com_loja; $e['loja']['produtos'][0]['valor'] = $valor_ruim;
+    confere("loja: valor '$valor_ruim' dá erro", isset($v($e)['erros']['loja.produtos.0.valor']), true);
+}
+$e = $com_loja; $e['loja']['produtos'][0]['tamanhos'] = 'P, GGGGG';
+confere('loja: tamanho com mais de 4 caracteres', isset($v($e)['erros']['loja.produtos.0.tamanhos']), true);
+$e = $com_loja; $e['loja']['produtos'][0]['tamanhos'] = 'P, M, p';
+confere('loja: tamanho repetido', isset($v($e)['erros']['loja.produtos.0.tamanhos']), true);
+
+$e = $com_loja; $e['camiseta']['prazo_iso'] = '';
+$er = $v($e)['erros'];
+confere('loja: aberta sem prazo da camiseta', $er['loja.ativa'] ?? null, 'Defina o último dia para comprar camiseta para abrir a loja.');
+$e = $com_loja; $e['loja']['ativa'] = '';
+confere('loja: fechada não exige prazo', isset($v($e)['erros']['loja.ativa']), false);
+
+$e = $com_loja; $e['loja']['produtos'][0]['slug'] = 'curta';
+confere('loja: slug igual ao de uma camiseta é erro', isset($v($e)['erros']['loja.produtos.0.slug']), true);
+$e = $com_loja; $e['loja']['produtos'][0]['nome'] = 'Curta';
+confere('loja: slug gerado evita o de uma camiseta', $v($e)['dados']['loja']['produtos'][0]['slug'], 'curta-2');
+
+$e = $com_loja;
+$e['loja']['produtos'] = [
+    ['slug' => '', 'nome' => 'Bandana', 'valor' => '25,00', 'foto' => '', 'tamanhos' => ''],
+    ['slug' => '', 'nome' => 'Bandana', 'valor' => '30,00', 'foto' => '', 'tamanhos' => ''],
+    ['slug' => 'bandana', 'nome' => 'Outra', 'valor' => '30,00', 'foto' => '', 'tamanhos' => ''],
+];
+$r = $v($e);
+confere('loja: nomes iguais ganham slugs diferentes', array_column($r['dados']['loja']['produtos'], 'slug')[1] ?? null, 'bandana-2');
+confere('loja: slug informado repetido entre produtos é erro', isset($r['erros']['loja.produtos.2.slug']), true);
+
+$e = $com_loja; $e['loja']['produtos'][0]['foto'] = 'uploads/loja/0123456789abcdef.jpg';
+confere('loja: foto que não está no servidor é erro', isset($v($e)['erros']['loja.produtos.0.foto']), true);
+$e = $com_loja; $e['loja']['produtos'][] = ['slug' => '', 'nome' => '', 'valor' => '', 'foto' => '', 'tamanhos' => ''];
+confere('loja: produto em branco é ignorado', $v($e)['erros'], []);
+
+$f = evento_para_formulario(['loja' => ['ativa' => true, 'produtos' => [
+    ['slug' => 'bandana', 'nome' => 'Bandana', 'valor' => 25, 'foto' => '', 'tamanhos' => ['P', 'M'], 'comissao' => false]]]] + $atual);
+confere('formulário traz a loja', $f['loja'], ['ativa' => '1', 'produtos' => [
+    ['slug' => 'bandana', 'nome' => 'Bandana', 'valor' => '25,00', 'foto' => '', 'tamanhos' => 'P, M', 'comissao' => '0']]]);
+confere('formulário: loja ausente = sem produtos e fechada', evento_para_formulario($atual)['loja'], ['produtos' => []]);
+
+// Recebimento das fotos dos produtos: item em branco sai da lista, sem arquivo enviado nada é recusado
+[$rec, $erros_rec] = loja_receber_envios(['loja' => ['ativa' => '1', 'produtos' => [
+    ['slug' => '', 'nome' => '', 'valor' => '', 'foto' => '', 'tamanhos' => ''],
+    ['slug' => '', 'nome' => 'Bandana', 'valor' => '25,00', 'foto' => '', 'tamanhos' => 'P, M'],
+]]], [], __DIR__ . '/..');
+confere('loja envios: item em branco sai da lista', array_column($rec['loja']['produtos'], 'nome'), ['Bandana']);
+confere('loja envios: sem arquivo, sem erros', $erros_rec, []);
+confere('loja envios: pasta das fotos', LOJA_ENVIOS, 'uploads/loja');
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\ntodos passaram\n";
 exit($falhas ? 1 : 0);

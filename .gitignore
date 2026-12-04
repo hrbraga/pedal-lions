@@ -14,3 +14,6 @@ uploads/camisetas/
 
 # Sicoob (Pix, credenciais e certificado): cada lugar tem os seus (veja config/sicoob.exemplo.php)
 config/sicoob.php
+
+# Fotos dos produtos da loja (enviadas pelo painel): ficam só no servidor
+uploads/loja/

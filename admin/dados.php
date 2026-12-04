@@ -28,6 +28,7 @@ function limpar_logos(PDO $pdo): void
         patro_limpar_envios($pdo, patro_raiz());
         envio_limpar_pasta($pdo, patro_raiz(), CAUSA_ENVIOS);
         envio_limpar_pasta($pdo, patro_raiz(), CAMISETA_ENVIOS);
+        envio_limpar_pasta($pdo, patro_raiz(), LOJA_ENVIOS);
     } catch (Throwable $e) {
         error_log('Pedal Solidário – limpeza dos logos: ' . $e->getMessage());
     }
@@ -97,6 +98,8 @@ if ($pdo && $post_grande) {
                 $erros_envio += $erros_fotos;
                 [$entrada, $erros_cam] = camiseta_receber_envios($entrada, $_FILES, patro_raiz());
                 $erros_envio += $erros_cam;
+                [$entrada, $erros_loja] = loja_receber_envios($entrada, $_FILES, patro_raiz());
+                $erros_envio += $erros_loja;
                 $r = evento_validar($entrada, evento(), array_keys($inscritos));
                 // Salvar que faz as inscrições abrirem NA HORA (ex.: início apagado sem querer) precisa de confirmação
                 $abre_agora = !$r['erros'] && !$erros_envio && post_txt('confirmar_abertura') !== '1'
@@ -147,7 +150,7 @@ $base      = evento_para_formulario($ev);
 // Ao voltar com erro, mostra o que a pessoa enviou (listas sem os itens em branco, como na validação)
 if ($form !== null) {
     $f = $base;
-    foreach (['geral', 'inscricoes', 'contato', 'camiseta', 'causa', 'regulamentos'] as $secao) {
+    foreach (['geral', 'inscricoes', 'contato', 'camiseta', 'loja', 'causa', 'regulamentos'] as $secao) {
         $f[$secao] = is_array($form[$secao] ?? null) ? $form[$secao] : [];
     }
     $f['camiseta']['modelos'] = itens_de(is_array($form['camiseta'] ?? null) ? $form['camiseta'] : [], 'modelos', ['slug', 'nome', 'valor', 'foto', 'tabela', 'comissao']);
@@ -155,6 +158,7 @@ if ($form !== null) {
         is_array($form['camiseta']['tamanhos'] ?? null) ? $form['camiseta']['tamanhos'] : [],
         function ($t) { return is_string($t) && trim($t) !== ''; }
     ));
+    $f['loja']['produtos'] = itens_de(is_array($form['loja'] ?? null) ? $form['loja'] : [], 'produtos', ['slug', 'nome', 'valor', 'foto', 'tamanhos', 'comissao']);
     $listas = [
         'categorias' => ['slug', 'nome', 'valor', 'resumo', 'modalidade'], 'premiacoes' => ['titulo', 'regra', 'premio', 'modalidade'],
         'rotas' => ['nome', 'distancia', 'altimetria', 'descricao', 'mapa'], 'programacao' => ['hora', 'titulo', 'desc'],
@@ -177,7 +181,7 @@ function onde_esta_o_erro(string $caminho): array
 {
     $secoes = [
         'geral' => ['geral', 'Geral'], 'inscricoes' => ['inscricoes', 'Inscrições'], 'contato' => ['contatos', 'Contatos'],
-        'camiseta' => ['camiseta', 'Camiseta'], 'categorias' => ['categorias', 'Categorias'],
+        'camiseta' => ['camiseta', 'Camiseta'], 'loja' => ['loja', 'Loja'], 'categorias' => ['categorias', 'Categorias'],
         'premiacoes' => ['premiacoes', 'Premiações'], 'rotas' => ['rotas', 'Rotas'], 'programacao' => ['programacao', 'Programação'],
         'faq' => ['faq', 'Perguntas frequentes'], 'patrocinadores' => ['patrocinadores', 'Patrocinadores'],
         'causa' => ['causa', 'Valor arrecadado'], 'causa_fotos' => ['causa', 'Valor arrecadado – fotos'],
@@ -420,6 +424,43 @@ function item_modelo(array $f, array $erros, string $i): string
         . '</div></fieldset>';
 }
 
+/** Foto de um produto da loja: prévia e arquivo para enviar/trocar. */
+function imagem_produto(array $f, array $erros, string $i): string
+{
+    $img = valor_de($f, "loja.produtos.$i.foto");
+    $erro = $erros["loja.produtos.$i.foto"] ?? '';
+    $existe = $img !== '' && loja_imagem_valida($img, patro_raiz());
+    $previa = $existe ? ' src="../' . e($img) . '"' : '';
+    return '<div class="adm-patro__logo" data-imagem>'
+        . '<img class="adm-patro__previa" data-logo-previa alt=""' . $previa . ($existe ? '' : ' hidden') . '>'
+        . '<input type="hidden" name="' . e(nome_de("loja.produtos.$i.foto")) . '" value="' . e($img) . '">'
+        . '<label class="adm-campo' . ($erro !== '' ? ' adm-campo--erro' : '') . '"><span>' . ($img === '' ? 'Enviar foto' : 'Trocar foto') . '</span>'
+        . '<input type="file" name="' . e(nome_de("loja.produtos.$i.foto_arquivo")) . '" accept="image/png,image/jpeg,image/webp" data-foto-arquivo'
+        . ($erro !== '' ? ' aria-invalid="true"' : '') . '>'
+        . '<small class="adm-campo__erro" data-logo-aviso' . ($erro === '' ? ' hidden' : '') . '>' . e($erro) . '</small>'
+        . '</label></div>';
+}
+
+/** Produto da loja: nome, preço, tamanhos, comissão e foto (o identificador escondido não muda depois de criado). */
+function item_produto(array $f, array $erros, string $i): string
+{
+    $erro_slug = $erros["loja.produtos.$i.slug"] ?? '';
+    return '<fieldset class="adm-item" data-item>' . botoes_item()
+        . '<input type="hidden" name="' . e(nome_de("loja.produtos.$i.slug")) . '" value="' . e(valor_de($f, "loja.produtos.$i.slug")) . '">'
+        . ($erro_slug !== '' ? '<small class="adm-campo__erro">' . e($erro_slug) . '</small>' : '')
+        . '<div class="adm-grade">'
+        . adm_campo($f, $erros, "loja.produtos.$i.nome", 'Produto', 'text', 'maxlength="60" placeholder="Bandana"')
+        . adm_campo($f, $erros, "loja.produtos.$i.valor", 'Valor (R$)', 'text', 'inputmode="decimal" placeholder="25,00"')
+        . '</div>'
+        . adm_campo($f, $erros, "loja.produtos.$i.tamanhos", 'Tamanhos (separados por vírgula; em branco = tamanho único)', 'text', 'placeholder="P, M, G"')
+        // Caixinha "gera comissão": o hidden "0" vem antes, para a caixinha desmarcada postar "0"
+        . '<label class="adm-check"><input type="hidden" name="' . e(nome_de("loja.produtos.$i.comissao")) . '" value="0">'
+        . '<input type="checkbox" name="' . e(nome_de("loja.produtos.$i.comissao")) . '" value="1"'
+        . (($f === [] || valor_de($f, "loja.produtos.$i.comissao") === '1') ? ' checked' : '') . '> Gera comissão (o fornecedor paga comissão sobre este produto)</label>'
+        . imagem_produto($f, $erros, $i)
+        . '</fieldset>';
+}
+
 function item_tamanho(array $f, array $erros, string $i): string
 {
     return '<div class="adm-item adm-item--linha" data-item>'
@@ -441,7 +482,7 @@ function lista(string $nome, string $prefixo, array $itens, callable $item, stri
 
 $vazio = [];  // formulário vazio, para os modelos de item novo
 $secoes = [
-    'geral' => 'Geral', 'inscricoes' => 'Inscrições', 'contatos' => 'Contatos', 'camiseta' => 'Camiseta',
+    'geral' => 'Geral', 'inscricoes' => 'Inscrições', 'contatos' => 'Contatos', 'camiseta' => 'Camiseta', 'loja' => 'Loja',
     'categorias' => 'Categorias', 'premiacoes' => 'Premiações', 'rotas' => 'Rotas', 'programacao' => 'Programação',
     'faq' => 'Perguntas', 'regulamentos' => 'Regulamentos', 'causa' => 'Valor arrecadado', 'patrocinadores' => 'Patrocinadores', 'historico' => 'Histórico',
 ];
@@ -556,6 +597,21 @@ require __DIR__ . '/_topo.php';
         <?= lista('tamanhos', 'camiseta[tamanhos]', $f['camiseta']['tamanhos'], function ($i) use ($f, $erros) {
             return item_tamanho($i === '__i__' ? [] : $f, $erros, $i);
         }, 'Adicionar tamanho') ?>
+    </section>
+
+    <section id="loja" class="adm-secao">
+        <h2>Loja</h2>
+        <label class="adm-check">
+            <input type="checkbox" name="loja[ativa]" value="1"<?= valor_de($f, 'loja.ativa') !== '' ? ' checked' : '' ?>>
+            Loja aberta <small>(até o último dia para comprar camiseta)</small>
+        </label>
+        <?= erro_lista($erros, 'loja.ativa') ?>
+        <p class="adm-nota">A loja vende as camisetas cadastradas acima e os produtos abaixo (bandana, por exemplo). Fecha sozinha depois do último dia para comprar camiseta. Pedidos já feitos guardam o valor que foi pago.</p>
+        <h3>Produtos</h3>
+        <?= erro_lista($erros, 'loja.produtos') ?>
+        <?= lista('produtos', 'loja[produtos]', $f['loja']['produtos'] ?? [], function ($i) use ($f, $erros) {
+            return item_produto($i === '__i__' ? [] : $f, $erros, $i);
+        }, 'Adicionar produto') ?>
     </section>
 
     <section id="categorias" class="adm-secao">

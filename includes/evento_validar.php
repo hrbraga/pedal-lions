@@ -203,6 +203,14 @@ function evento_para_formulario(array $ev): array
             'prazo_iso' => $ev['camiseta']['prazo_iso'] ?? '',
             'tamanhos' => array_values($ev['camiseta']['tamanhos'] ?? []),
         ],
+        'loja' => array_merge(
+            !empty($ev['loja']['ativa']) ? ['ativa' => '1'] : [],
+            ['produtos' => array_values(array_map(function ($p) use ($dinheiro) {
+                return ['slug' => (string) ($p['slug'] ?? ''), 'nome' => (string) ($p['nome'] ?? ''), 'valor' => $dinheiro($p['valor'] ?? 0),
+                        'foto' => (string) ($p['foto'] ?? ''), 'tamanhos' => implode(', ', is_array($p['tamanhos'] ?? null) ? $p['tamanhos'] : []),
+                        'comissao' => !array_key_exists('comissao', $p) || !empty($p['comissao']) ? '1' : '0'];
+            }, array_filter(is_array($ev['loja']['produtos'] ?? null) ? $ev['loja']['produtos'] : [], 'is_array')))]
+        ),
         'categorias' => array_map(function ($c) use ($dinheiro) {
             return ['slug' => $c['slug'], 'nome' => $c['nome'], 'valor' => $dinheiro($c['valor']), 'resumo' => $c['resumo'] ?? '',
                     'modalidade' => modalidade_de($c)];
@@ -342,7 +350,8 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
     $cam = is_array($entrada['camiseta'] ?? null) ? $entrada['camiseta'] : [];
     // Modelos (ex.: manga curta / manga longa), cada um com o seu preço; o identificador de um modelo existente não muda
     $modelos = [];
-    $slugs_usados = array_column(camiseta_modelos($atual['camiseta'] ?? []), 'slug');
+    // (também evita os identificadores dos produtos da loja, para um modelo novo nunca colidir com um produto)
+    $slugs_usados = array_merge(array_column(camiseta_modelos($atual['camiseta'] ?? []), 'slug'), array_column($atual['loja']['produtos'] ?? [], 'slug'));
     $slugs_lista = [];
     foreach (itens_de($cam, 'modelos', ['slug', 'nome', 'valor', 'foto', 'tabela', 'comissao']) as $n => $m) {
         $p = "camiseta.modelos.$n";
@@ -408,6 +417,60 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
         $pct = 10.0;
     }
     $dados['camiseta'] = ['modelos' => $modelos, 'comissao_pct' => (float) $pct, 'prazo_iso' => $prazo_cam, 'tamanhos' => $tamanhos];
+
+    // Loja: abertura e produtos extras (bandana etc.). Slug próprio, único entre produtos e diferente do de qualquer camiseta
+    $lj = is_array($entrada['loja'] ?? null) ? $entrada['loja'] : [];
+    $slugs_camiseta = array_column($modelos, 'slug');
+    $slugs_produtos = [];
+    $produtos = [];
+    foreach (itens_de($lj, 'produtos', ['slug', 'nome', 'valor', 'foto', 'tamanhos', 'comissao']) as $n => $pr) {
+        $p = "loja.produtos.$n";
+        $nome_p = $texto($pr, 'nome', "$p.nome", 60, true, 'o nome do produto');
+        $valor_p = dinheiro($pr['valor']);
+        if ($valor_p === null || $valor_p <= 0) {
+            $erros["$p.valor"] = 'Informe um valor válido (ex.: 25,00).';
+        }
+        $slug_p = $pr['slug'];
+        if ($slug_p !== '' && preg_match('/^[a-z0-9-]{1,20}$/', $slug_p)) {
+            if (in_array($slug_p, $slugs_camiseta, true) || in_array($slug_p, $slugs_produtos, true)) {
+                $erros["$p.slug"] = 'O identificador "' . $slug_p . '" já é de outro item da loja.';
+            }
+        } else {
+            $ocupados = array_merge($slugs_camiseta, $slugs_produtos);
+            $base = rtrim(substr(slug_de($nome_p !== '' ? $nome_p : 'produto', []), 0, 20), '-');
+            $slug_p = $base;
+            for ($k = 2; in_array($slug_p, $ocupados, true); $k++) {
+                $slug_p = rtrim(substr($base, 0, 20 - strlen("-$k")), '-') . "-$k";
+            }
+        }
+        $slugs_produtos[] = $slug_p;
+        // Tamanhos separados por vírgula (vazio = produto sem tamanho, como a bandana)
+        $tams = [];
+        foreach (explode(',', $pr['tamanhos']) as $t) {
+            $t = strtoupper(trim($t));
+            if ($t === '') {
+                continue;
+            }
+            if (mb_strlen($t) > 4) {
+                $erros["$p.tamanhos"] = 'Cada tamanho pode ter no máximo 4 caracteres.';
+            } elseif (in_array($t, $tams, true)) {
+                $erros["$p.tamanhos"] = "O tamanho $t está repetido.";
+            }
+            $tams[] = $t;
+        }
+        $foto_p = $pr['foto'];
+        if ($foto_p !== '' && !loja_imagem_valida($foto_p, patro_raiz())) {
+            $erros["$p.foto"] = 'O arquivo da foto não está mais no servidor. Envie de novo.';
+            $foto_p = '';
+        }
+        $produtos[] = ['slug' => $slug_p, 'nome' => $nome_p, 'valor' => (float) $valor_p, 'foto' => $foto_p, 'tamanhos' => $tams,
+                       'comissao' => $pr['comissao'] !== '0']; // produto novo (sem a caixinha) gera comissão; só "0" desliga
+    }
+    $loja_ativa = !empty($lj['ativa']);
+    if ($loja_ativa && !data_valida($prazo_cam)) {
+        $erros['loja.ativa'] = 'Defina o último dia para comprar camiseta para abrir a loja.';
+    }
+    $dados['loja'] = ['ativa' => $loja_ativa, 'produtos' => $produtos];
 
     // Categorias: o identificador (slug) de uma existente nunca muda; uma nova ganha um gerado do nome
     $existentes = array_column($atual['categorias'] ?? [], 'slug');
