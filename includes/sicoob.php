@@ -2,7 +2,8 @@
 /**
  * Conversa com a API Pix do Sicoob (padrão Bacen: cobrança imediata "cob") com cURL, sem SDK.
  * Credenciais em config/sicoob.php (fora do git; modelo em config/sicoob.exemplo.php).
- * O Sicoob exige certificado de cliente (mTLS, arquivo .pfx/P12) e token OAuth2 (client credentials).
+ * O Sicoob exige certificado de cliente (mTLS: arquivo .pfx/P12, ou o par certificado + chave em PEM) e token OAuth2
+ * (client credentials); toda chamada à API leva o Bearer e o cabeçalho client_id.
  * Nenhuma função daqui lança exceção: erros voltam como ['http' => 0, 'erro' => '...'].
  * Nunca registra token, senha nem conteúdo do certificado em log.
  */
@@ -27,6 +28,9 @@ function sicoob_config(?string $arquivo = null): ?array
         'client_id'   => trim((string) $c['client_id']),
         'certificado' => trim((string) ($c['certificado'] ?? '')),
         'senha'       => (string) ($c['senha'] ?? ''),
+        // Alternativa ao .pfx (ex.: A1 ICP-Brasil com criptografia antiga que o OpenSSL 3 não abre): certificado e chave em PEM
+        'certificado_pem' => trim((string) ($c['certificado_pem'] ?? '')),
+        'chave_pem'       => trim((string) ($c['chave_pem'] ?? '')),
         'chave_pix'   => trim((string) $c['chave_pix']),
         'api'         => rtrim(trim((string) ($c['api'] ?? '')) ?: 'https://api.sicoob.com.br/pix/api/v2', '/'),
         'auth'        => trim((string) ($c['auth'] ?? '')) ?: 'https://auth.sicoob.com.br/auth/realms/cooperado/protocol/openid-connect/token',
@@ -52,7 +56,10 @@ function sicoob_arquivo_token(array $cfg): string
     return sys_get_temp_dir() . '/sicoob_token_' . sha1(($cfg['client_id'] ?? '') . '|' . ($cfg['auth'] ?? '')) . '.json';
 }
 
-/** Opções de cURL comuns: tempos e, quando há certificado configurado, o P12 do mTLS. */
+/**
+ * Opções de cURL comuns: tempos e o certificado do mTLS. Com certificado_pem + chave_pem configurados usa o par PEM
+ * (a 'senha', se houver, é a da chave); senão, com 'certificado', o P12 (padrão).
+ */
 function sicoob_opcoes_curl(array $cfg): array
 {
     $opcoes = [
@@ -60,7 +67,15 @@ function sicoob_opcoes_curl(array $cfg): array
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT        => 15,
     ];
-    if (($cfg['certificado'] ?? '') !== '') {
+    if (($cfg['certificado_pem'] ?? '') !== '' && ($cfg['chave_pem'] ?? '') !== '') {
+        $opcoes[CURLOPT_SSLCERTTYPE] = 'PEM';
+        $opcoes[CURLOPT_SSLCERT]     = $cfg['certificado_pem'];
+        $opcoes[CURLOPT_SSLKEYTYPE]  = 'PEM';
+        $opcoes[CURLOPT_SSLKEY]      = $cfg['chave_pem'];
+        if ((string) ($cfg['senha'] ?? '') !== '') {
+            $opcoes[CURLOPT_SSLKEYPASSWD] = (string) $cfg['senha'];
+        }
+    } elseif (($cfg['certificado'] ?? '') !== '') {
         $opcoes[CURLOPT_SSLCERT]       = $cfg['certificado'];
         $opcoes[CURLOPT_SSLCERTTYPE]   = 'P12';
         $opcoes[CURLOPT_SSLCERTPASSWD] = (string) ($cfg['senha'] ?? '');
@@ -70,10 +85,12 @@ function sicoob_opcoes_curl(array $cfg): array
 
 /**
  * Token de acesso (client credentials). Reaproveita o guardado em arquivo até 60 s antes de vencer;
- * com $renovar pede um novo. Devolve null se o Sicoob não deu o token.
+ * com $renovar pede um novo. Devolve null se o Sicoob não deu o token; aí $motivo explica em poucas palavras
+ * (código HTTP ou o erro de conexão/certificado do cURL), sem token, senha, client_id nem certificado.
  */
-function sicoob_token(array $cfg, bool $renovar = false): ?string
+function sicoob_token(array $cfg, bool $renovar = false, ?string &$motivo = null): ?string
 {
+    $motivo = null;
     $arquivo = sicoob_arquivo_token($cfg);
     if (!$renovar && is_file($arquivo)) {
         $g = json_decode((string) @file_get_contents($arquivo), true);
@@ -93,16 +110,26 @@ function sicoob_token(array $cfg, bool $renovar = false): ?string
     ]);
     $resp = curl_exec($ch);
     $http = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $errno = curl_errno($ch);
+    $erro_curl = curl_error($ch);
     curl_close($ch);
     if ($resp === false || $http < 200 || $http >= 300) {
-        error_log('Pedal Solidário – Sicoob não deu o token (HTTP ' . $http . ')');
+        // Só o código HTTP e o erro do cURL (ex.: "could not load PFX certificate"): nada de token, senha ou certificado
+        $motivo = $resp === false || $http === 0
+            ? 'falha de conexão/certificado: ' . ($erro_curl !== '' ? $erro_curl : 'cURL ' . $errno)
+            : 'HTTP ' . $http;
+        error_log('Pedal Solidário – Sicoob não deu o token (HTTP ' . $http . ', cURL ' . $errno . ': ' . $erro_curl . ')');
         return null;
     }
     $d = json_decode((string) $resp, true);
     if (!is_array($d) || empty($d['access_token'])) {
+        $motivo = 'resposta sem token';
+        error_log('Pedal Solidário – Sicoob respondeu ao pedido de token sem access_token (HTTP ' . $http . ')');
         return null;
     }
-    @file_put_contents($arquivo, json_encode(['token' => $d['access_token'], 'expira' => time() + (int) ($d['expires_in'] ?? 300)]), LOCK_EX);
+    if (@file_put_contents($arquivo, json_encode(['token' => $d['access_token'], 'expira' => time() + (int) ($d['expires_in'] ?? 300)]), LOCK_EX) !== false) {
+        @chmod($arquivo, 0600); // só o dono do processo lê o token
+    }
     return (string) $d['access_token'];
 }
 
@@ -114,11 +141,14 @@ function sicoob_requisicao(array $cfg, string $metodo, string $caminho, ?array $
 {
     $renovar = false;
     for ($tentativa = 0; $tentativa < 2; $tentativa++) {
-        $token = sicoob_token($cfg, $renovar);
+        $motivo = null;
+        $token = sicoob_token($cfg, $renovar, $motivo);
         if ($token === null) {
-            return ['http' => 0, 'dados' => null, 'erro' => 'sem resposta do Sicoob (não foi possível obter o token)'];
+            return ['http' => 0, 'dados' => null,
+                    'erro' => mb_substr('sem resposta do Sicoob (não foi possível obter o token: ' . $motivo . ')', 0, 255)];
         }
-        $cabecalhos = ['Authorization: Bearer ' . $token, 'Accept: application/json'];
+        // O gateway do Sicoob pede o client_id em toda chamada, junto com o Bearer
+        $cabecalhos = ['Authorization: Bearer ' . $token, 'client_id: ' . ($cfg['client_id'] ?? ''), 'Accept: application/json'];
         if ($corpo !== null) {
             $cabecalhos[] = 'Content-Type: application/json';
         }

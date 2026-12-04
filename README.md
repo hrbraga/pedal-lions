@@ -72,15 +72,22 @@ confirmação sai e o valor entra no Financeiro. Quem não paga em **6 horas** (
 fica "Não paga (expirada)": a vaga, o CPF e o cupom são liberados.
 1. **Credenciais:** em `config/`, copie `sicoob.exemplo.php` para `sicoob.php` (fora do git) e preencha `client_id`, `certificado`
    (caminho completo do .pfx), `senha`, `chave_pix` e `site` (endereço do site, sem barra no fim; a tarefa agendada precisa dele).
-   `api` e `auth` só mudam se o Sicoob orientar. Nunca coloque credenciais no git nem em conversas.
+   `api` e `auth` são os de produção e não mudam (o sandbox do Sicoob não é só trocar esses endereços). Nunca coloque
+   credenciais no git nem em conversas.
 2. **Certificado:** guarde o arquivo .pfx **fora de `public_html`**, por exemplo em `/home/<usuario>/sicoob/` (Gerenciador de
-   Arquivos → suba o arquivo nessa pasta) e use esse caminho em `certificado`.
+   Arquivos → suba o arquivo nessa pasta) e use esse caminho em `certificado`. Certificado A1 ICP-Brasil cifrado com o
+   algoritmo antigo RC2-40 não abre no OpenSSL 3 (o Pix falha com "falha de conexão/certificado"): converta-o para PEM com
+   `openssl pkcs12 -legacy -in certificado.pfx -out cert.pem -clcerts -nokeys` e
+   `openssl pkcs12 -legacy -in certificado.pfx -nocerts -out chave.pem`, suba os dois arquivos para a mesma pasta e preencha
+   `certificado_pem` e `chave_pem` (em `senha`, a senha escolhida para a chave.pem). Os dois PEM preenchidos valem no lugar do .pfx.
 3. **Tarefa agendada:** hPanel → Avançado → Cron Jobs → a cada 5 minutos, comando
    `/usr/bin/php /home/<usuario>/public_html/cron/consultar_pix.php >/dev/null 2>&1`
    (o redirecionamento evita um e-mail a cada execução).
 4. **Testar:** no painel, **Pix de teste** (só administradores com acesso total): gera uma cobrança de R$ 0,01 para conferir as
-   credenciais. Pague e confira que vira paga em até 5 minutos, ou use "Consultar agora".
+   credenciais. Pague e depois clique em **Consultar** no próprio Pix de teste (a tarefa agendada não consulta o Pix de teste).
 5. **Tarifas:** se o Sicoob cobrar tarifa pelo Pix, lance em Financeiro como lançamento manual (o site não calcula tarifas).
+   **Devoluções:** um Pix devolvido depois da confirmação não é detectado automaticamente; trate à mão no painel (cancele a
+   inscrição e ajuste o Financeiro).
 6. **Comissão do fornecedor:** em Dados do Evento → Camiseta, "Comissão do fornecedor (%)" (padrão 10%) e "Gera comissão" por
    modelo. Aparece no Financeiro como "Comissão do fornecedor (camisetas)".
 - Sem `config/sicoob.php` o site funciona como antes: inscrição pendente sem prazo e confirmação manual no painel.

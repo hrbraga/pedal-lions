@@ -16,7 +16,7 @@ try {
 }
 
 /**
- * Devolve o PNG do QR-Code (cerca de 300x300, margem de 2 módulos, correção M) em base64,
+ * Devolve o PNG do QR-Code (cerca de 300x300, margem de 4 módulos — a "zona de silêncio" que a norma do QR pede —, correção M) em base64,
  * pronto para "data:image/png;base64,...". Devolve null se o texto for vazio, se o GD
  * não estiver instalado ou se a geração falhar (o erro vai para o log, sem o texto).
  */
@@ -33,7 +33,7 @@ function qr_png_base64(string $texto): ?string
     try {
         $linhas = QRcode::text($texto, false, QR_ECLEVEL_M, 1, 0);
         $modulos = count($linhas);
-        $margem = 2;
+        $margem = 4;
         $total = $modulos + 2 * $margem;
         $escala = max(1, (int)round(300 / $total));
         $lado = $total * $escala;

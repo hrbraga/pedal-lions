@@ -85,6 +85,7 @@ try {
     confere('expiração em segundos', $p['corpo']['calendario']['expiracao'] ?? null, 3600);
     confere('descrição ao pagador', $p['corpo']['solicitacaoPagador'] ?? null, 'Inscrição ABC1234567');
     confere('Bearer do token enviado', $p['auth'] ?? null, 'Bearer tk1');
+    confere('cabeçalho client_id no PUT', $p['client_id'] ?? null, 'cliente-teste');
 
     $longa = sicoob_criar_cob($cfg, sicoob_txid(), 10.5, 60, '52998224725', 'Fulano', str_repeat('á', 200));
     $ped = sicoob_falso_estado($estado_falso)['pedidos'];
@@ -109,6 +110,9 @@ try {
     confere('cancelar: removida pelo recebedor', $r['dados']['status'] ?? null, 'REMOVIDA_PELO_USUARIO_RECEBEDOR');
     $ped = sicoob_falso_estado($estado_falso)['pedidos'];
     confere('cancelar usa PATCH', end($ped)['metodo'], 'PATCH');
+    confere('cabeçalho client_id no PATCH', end($ped)['client_id'] ?? null, 'cliente-teste');
+    $gets = array_values(array_filter($ped, fn ($x) => $x['metodo'] === 'GET' && str_starts_with($x['caminho'], '/cob/')));
+    confere('cabeçalho client_id em toda consulta (GET)', $gets !== [] && count(array_filter($gets, fn ($x) => ($x['client_id'] ?? null) === 'cliente-teste')) === count($gets), true);
 
     // Token recusado: renova uma vez e repete
     $antes = count(sicoob_falso_estado($estado_falso)['pedidos']);
@@ -128,6 +132,9 @@ try {
     // Token guardado em arquivo e reaproveitado
     $arq = arquivo_token_teste($cfg);
     confere('token guardado em arquivo temporário', is_file($arq), true);
+    if (DIRECTORY_SEPARATOR === '/') {
+        confere('arquivo do token só para o dono (0600)', fileperms($arq) & 0777, 0600);
+    }
     $antes = count(sicoob_falso_estado($estado_falso)['pedidos']);
     sicoob_consultar_cob($cfg, $txid2);
     $ped = array_slice(sicoob_falso_estado($estado_falso)['pedidos'], $antes);
@@ -140,6 +147,32 @@ try {
     $r = sicoob_consultar_cob($fora, $txid);
     confere('sem servidor: http 0', $r['http'], 0);
     confere('sem servidor: erro explica', str_starts_with((string) $r['erro'], 'sem resposta do Sicoob'), true);
+    confere('sem servidor: erro traz a causa do cURL', str_contains((string) $r['erro'], 'falha de conexão/certificado: '), true);
+    @unlink(arquivo_token_teste($fora));
+
+    // Token recusado pelo Sicoob (HTTP de erro): o motivo traz o código, sem segredo
+    $recusado = $cfg;
+    $recusado['client_id'] = 'cliente-recusado-' . getmypid();
+    $recusado['auth'] = 'http://127.0.0.1:' . $porta . '/token-inexistente';
+    @unlink(arquivo_token_teste($recusado));
+    $r = sicoob_consultar_cob($recusado, $txid);
+    confere('token negado: erro com o código HTTP', (bool) preg_match('/obter o token: HTTP 4\d\d\)/', (string) $r['erro']), true);
+    confere('token negado: erro sem o client_id', str_contains((string) $r['erro'], $recusado['client_id']), false);
+
+    // Certificado: P12 por padrão; o par PEM quando configurado
+    $o = sicoob_opcoes_curl(['certificado' => '/c/cert.pfx', 'senha' => 's1']);
+    confere('cURL: P12 por padrão', [$o[CURLOPT_SSLCERTTYPE] ?? null, $o[CURLOPT_SSLCERT] ?? null, $o[CURLOPT_SSLCERTPASSWD] ?? null], ['P12', '/c/cert.pfx', 's1']);
+    $o = sicoob_opcoes_curl(['certificado' => '/c/cert.pfx', 'certificado_pem' => '/c/cert.pem', 'chave_pem' => '/c/chave.pem', 'senha' => 's2']);
+    confere('cURL: PEM quando há certificado_pem e chave_pem',
+        [$o[CURLOPT_SSLCERTTYPE] ?? null, $o[CURLOPT_SSLCERT] ?? null, $o[CURLOPT_SSLKEYTYPE] ?? null, $o[CURLOPT_SSLKEY] ?? null, $o[CURLOPT_SSLKEYPASSWD] ?? null],
+        ['PEM', '/c/cert.pem', 'PEM', '/c/chave.pem', 's2']);
+    $o = sicoob_opcoes_curl(['certificado_pem' => '/c/cert.pem', 'chave_pem' => '/c/chave.pem', 'senha' => '']);
+    confere('cURL: chave PEM sem senha', isset($o[CURLOPT_SSLKEYPASSWD]), false);
+    confere('cURL: sem certificado nenhum', isset(sicoob_opcoes_curl([])[CURLOPT_SSLCERT]), false);
+    file_put_contents($tmp, "<?php return ['client_id' => 'abc', 'chave_pix' => 'chave', 'certificado_pem' => ' /c/cert.pem ', 'chave_pem' => '/c/chave.pem'];
+");
+    $c = sicoob_config($tmp);
+    confere('config: certificado_pem e chave_pem lidos', [$c['certificado_pem'] ?? null, $c['chave_pem'] ?? null], ['/c/cert.pem', '/c/chave.pem']);
     @unlink(arquivo_token_teste($fora));
 } finally {
     mp_falso_parar($proc, $porta);

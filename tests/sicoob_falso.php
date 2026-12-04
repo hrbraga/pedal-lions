@@ -2,7 +2,7 @@
 /**
  * Sicoob FALSO, só para os testes (sem internet, sem certificado e sem dinheiro).
  * Suba com: php -S 127.0.0.1:<porta> tests/sicoob_falso.php
- * Estado (cobranças e pedidos recebidos) em <temp>/sicoob_falso_<porta>.json.
+ * Estado (cobranças e pedidos recebidos, com os cabeçalhos Authorization e client_id) em <temp>/sicoob_falso_<porta>.json.
  *
  *  POST  /token           → {"access_token":"tk<n>","expires_in":300} (um token novo a cada pedido)
  *  PUT   /cob/{txid}      → cria a cobrança no formato Bacen (status ATIVA, pixCopiaECola "000201…")
@@ -28,7 +28,8 @@ $responder = function (int $http, $dados) use (&$estado, $arquivo) {
     exit;
 };
 
-$estado['pedidos'][] = ['metodo' => $metodo, 'caminho' => $caminho, 'corpo' => $corpo, 'auth' => $cab['authorization'] ?? null];
+$estado['pedidos'][] = ['metodo' => $metodo, 'caminho' => $caminho, 'corpo' => $corpo, 'auth' => $cab['authorization'] ?? null,
+                        'client_id' => $cab['client_id'] ?? null];
 
 if ($metodo === 'POST' && $caminho === '/token') {
     $estado['seq']++;

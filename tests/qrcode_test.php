@@ -29,6 +29,27 @@ confere('largura >= 200', $info[0] >= 200, true);
 confere('largura perto de 300', $info[0] <= 400, true);
 confere('texto vazio -> null', qr_png_base64(''), null);
 
+// Zona de silêncio de 4 módulos: o primeiro pixel preto (canto do padrão localizador) fica a 4 módulos da borda
+$img = imagecreatefromstring((string)$bytes);
+$x0 = null;
+for ($i = 0; $i < $info[0] && $x0 === null; $i++) {
+    $cor = imagecolorsforindex($img, imagecolorat($img, $i, $i));
+    if ($cor['red'] < 128) {
+        $x0 = $i;
+    }
+}
+$escala = intdiv((int)$x0, 4);
+confere('margem de 4 módulos (diagonal)', $x0 !== null && $x0 % 4 === 0 && $escala >= 1, true);
+$modulos = intdiv($info[0], max(1, $escala)) - 8;
+confere('lado = (módulos + 8) × escala', $info[0] % max(1, $escala) === 0 && $modulos >= 21 && ($modulos - 21) % 4 === 0, true);
+$branca = true;
+for ($i = 0; $i < $info[0]; $i++) {
+    foreach ([[$i, $x0 - 1], [$x0 - 1, $i], [$i, $info[0] - $x0], [$info[0] - $x0, $i]] as [$px, $py]) {
+        $branca = $branca && imagecolorsforindex($img, imagecolorat($img, $px, $py))['red'] >= 128;
+    }
+}
+confere('contorno logo antes do QR todo branco (nos 4 lados)', $branca, true);
+
 // Com todos os erros na tela (modo debug local), a biblioteca não pode sujar a saída com avisos de "Deprecated"
 // (estragaria o JSON do pagamento_pix.php); e o error_reporting de quem chamou volta como estava.
 $script = "<?php error_reporting(E_ALL); require " . var_export(realpath(__DIR__ . '/../includes/qrcode.php'), true) . "; "
