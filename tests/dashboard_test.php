@@ -42,7 +42,14 @@ $r = dash_resumo($insc, $cats, $modelos, $tamanhos, '2027-03-14', 300);
 confere('totais (canceladas fora)', [$r['pagas'], $r['pendentes'], $r['total']], [2, 2, 4]);
 confere('vagas restantes', $r['vagas_restantes'], 296);
 confere('sem limite de vagas', dash_resumo($insc, $cats, $modelos, $tamanhos, '2027-03-14', 0)['vagas_restantes'], null);
-confere('camisetas', $r['camisetas'], ['pagas' => 1, 'pendentes' => 2]);
+confere('camisetas', [$r['camisetas']['pagas'], $r['camisetas']['pendentes']], [1, 2]);
+// Comissão do fornecedor: só das camisetas pagas, em centavos (a pendente e a cancelada não contam)
+$ic = function (string $status, ?string $tam, $comissao) use ($i) {
+    return ['valor_comissao' => $comissao] + $i($status, 'light', 'M', '1990-01-01', 'X', '', $tam ? 'curta' : null, $tam, '2026-12-01 10:00:00');
+};
+$rc = dash_resumo([$ic('pago', 'M', '13.00'), $ic('pago', 'G', '13.00'), $ic('pago', null, '0.00'), $ic('pendente', 'M', '13.00'), $ic('cancelado', 'M', '13.00')], $cats, $modelos, $tamanhos, '2027-03-14', 0);
+confere('dashboard: comissão das camisetas pagas', $rc['camisetas'], ['pagas' => 2, 'pendentes' => 1, 'comissao' => 2600]);
+confere('dashboard: sem a coluna, comissão zero', $r['camisetas']['comissao'], 0);
 confere('por categoria, na ordem do evento', $r['categorias'], [
     ['rotulo' => 'Light', 'pagas' => 2, 'pendentes' => 1], ['rotulo' => 'Hard', 'pagas' => 0, 'pendentes' => 1]]);
 confere('por gênero', $r['genero'], [

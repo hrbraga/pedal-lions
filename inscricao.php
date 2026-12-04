@@ -99,6 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $camiseta_modelo  = null;
     $camiseta_tamanho = null;
     $valor_camiseta   = 0.0;
+    $valor_comissao   = 0.0; // comissão do fornecedor: fixada agora, com o percentual e o modelo de hoje
     if ($old['quero_camiseta']) {
         $modelo = camiseta_modelo($old['camiseta_modelo']);
         if (!$cam_aberta) {
@@ -111,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $camiseta_modelo  = $modelo['slug'];
             $camiseta_tamanho = $old['camiseta_tamanho'];
             $valor_camiseta   = (float) $modelo['valor'];
+            $valor_comissao   = comissao_valor($modelo, camiseta_comissao_pct($cam));
         }
     }
 
@@ -194,11 +196,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sql = 'INSERT INTO inscricoes
                             (codigo, nome, cpf, nascimento, sexo, email, telefone, cidade, uf, categoria, equipe,
                              camiseta_modelo, camiseta_tamanho, emerg_nome, emerg_tel, saude, aceite_regulamento, aceite_termo,
-                             valor_inscricao, valor_desconto, cupom_id, cupom_codigo, valor_taxa, valor_camiseta, valor_total, status, pago_em, expira_em)
+                             valor_inscricao, valor_desconto, cupom_id, cupom_codigo, valor_taxa, valor_camiseta, valor_comissao, valor_total, status, pago_em, expira_em)
                             VALUES
                             (:codigo, :nome, :cpf, :nascimento, :sexo, :email, :telefone, :cidade, :uf, :categoria, :equipe,
                              :camiseta_modelo, :camiseta_tamanho, :emerg_nome, :emerg_tel, :saude, 1, 1,
-                             :valor_inscricao, :valor_desconto, :cupom_id, :cupom_codigo, :valor_taxa, :valor_camiseta, :valor_total, :status, :pago_em,
+                             :valor_inscricao, :valor_desconto, :cupom_id, :cupom_codigo, :valor_taxa, :valor_camiseta, :valor_comissao, :valor_total, :status, :pago_em,
                              ' . ($pagar_online ? 'NOW() + INTERVAL ' . (int) PAGAMENTO_PRAZO_HORAS . ' HOUR' : 'NULL') . ')';
                     $stmt = $pdo->prepare($sql);
 
@@ -228,6 +230,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 ':cupom_codigo'     => $cupom ? $cupom['codigo'] : null,
                                 ':valor_taxa'       => number_format($valor_taxa, 2, '.', ''),
                                 ':valor_camiseta'   => number_format($valor_camiseta, 2, '.', ''),
+                                ':valor_comissao'   => number_format($valor_comissao, 2, '.', ''),
                                 ':valor_total'      => number_format($valor_total, 2, '.', ''),
                                 ':status'           => $status,
                                 ':pago_em'          => $pago_em,

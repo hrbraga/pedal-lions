@@ -13,6 +13,7 @@ const FIN_AUTO = [
     'Inscrições bike'                       => 'entrada',
     'Inscrições corrida'                    => 'entrada',
     'Camisetas'                             => 'entrada',
+    'Comissão do fornecedor (camisetas)'    => 'entrada',
     'Inscrições canceladas (sem reembolso)' => 'entrada',
     'Taxa de administração'                 => 'entrada',
     'Repasse da taxa de administração'      => 'saida',
@@ -112,7 +113,7 @@ function fin_validar_lancamento(array $e, array $categorias): array
 
 /**
  * Valores automáticos das inscrições, agrupados por dia de pagamento e origem.
- * $inscricoes: linhas com status, categoria, pago_em, valor_inscricao, valor_desconto, valor_taxa, valor_camiseta e
+ * $inscricoes: linhas com status, categoria, pago_em, valor_inscricao, valor_desconto, valor_taxa, valor_camiseta, valor_comissao e
  * tarifa_mp (tarifa cobrada pelo Mercado Pago nos pagamentos aprovados; null se não houver).
  * $slugs_corrida: categorias de corrida (a inscrição paga delas soma em "Inscrições corrida"; o resto, em "Inscrições bike").
  * Devolve linhas ['data', 'tipo', 'rotulo', 'valor' (centavos), 'qtd'], por data e na ordem de FIN_AUTO.
@@ -138,6 +139,7 @@ function fin_automaticos(array $inscricoes, array $slugs_corrida = []): array
         if ($i['status'] === 'pago') {
             $somar($data, in_array($i['categoria'] ?? '', $slugs_corrida, true) ? 'Inscrições corrida' : 'Inscrições bike', $inscricao);
             $somar($data, 'Camisetas', $camiseta);
+            $somar($data, 'Comissão do fornecedor (camisetas)', fin_de_decimal($i['valor_comissao'] ?? 0));
         } else {
             $somar($data, 'Inscrições canceladas (sem reembolso)', $inscricao + $camiseta);
         }
@@ -292,7 +294,7 @@ function fin_lancamentos(PDO $pdo): array
 function fin_inscricoes_com_pagamento(PDO $pdo): array
 {
     // Tarifa só dos pagamentos que seguem aprovados (no reembolso o Mercado Pago devolve a tarifa)
-    return $pdo->query("SELECT i.codigo, i.status, i.categoria, i.pago_em, i.valor_inscricao, i.valor_desconto, i.valor_taxa, i.valor_camiseta,
+    return $pdo->query("SELECT i.codigo, i.status, i.categoria, i.pago_em, i.valor_inscricao, i.valor_desconto, i.valor_taxa, i.valor_camiseta, i.valor_comissao,
                                (SELECT SUM(p.taxa_mp) FROM pagamentos p WHERE p.inscricao_id = i.id AND p.status = 'approved') AS tarifa_mp
                         FROM inscricoes i WHERE i.pago_em IS NOT NULL")->fetchAll();
 }

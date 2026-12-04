@@ -59,7 +59,7 @@ function dash_faixa(int $idade): string
 /**
  * Resumo para o dashboard.
  * $inscricoes: linhas com status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em
- *              e, para a forma de pagamento, pag_metodo, pagamento_txid, pagamento_forma, cupom_id, valor_inscricao, valor_desconto.
+ *              (valor_comissao: comissão do fornecedor, somada só das pagas) e, para a forma de pagamento, pag_metodo, pagamento_txid, pagamento_forma, cupom_id, valor_inscricao, valor_desconto.
  * $vagas = 0 → sem limite (vagas_restantes null).
  */
 function dash_resumo(array $inscricoes, array $categorias, array $modelos, array $tamanhos, string $data_evento, int $vagas): array
@@ -90,7 +90,7 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
         }
     }
     $cidades = $equipes = $dias = $formas = [];
-    $pagas = $pendentes = $cam_pagas = $cam_pend = $sem_equipe = 0;
+    $pagas = $pendentes = $cam_pagas = $cam_pend = $sem_equipe = $cam_comissao = 0;
 
     foreach ($inscricoes as $i) {
         $status = $i['status'] ?? '';
@@ -110,7 +110,12 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
             $idade[dash_faixa(dash_idade($i['nascimento'], $data_evento))][$col]++;
         }
         if (!empty($i['camiseta_tamanho'])) {
-            $status === 'pago' ? $cam_pagas++ : $cam_pend++;
+            if ($status === 'pago') {
+                $cam_pagas++;
+                $cam_comissao += (int) round((float) ($i['valor_comissao'] ?? 0) * 100); // comissão do fornecedor, em centavos
+            } else {
+                $cam_pend++;
+            }
             $chave = ($i['camiseta_modelo'] ?? '') . '|' . $i['camiseta_tamanho'];
             if (isset($cam[$chave])) {
                 $cam[$chave][$col]++;
@@ -162,7 +167,7 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
         'pendentes'        => $pendentes,
         'total'            => $pagas + $pendentes,
         'vagas_restantes'  => $vagas > 0 ? max(0, $vagas - $pagas - $pendentes) : null,
-        'camisetas'        => ['pagas' => $cam_pagas, 'pendentes' => $cam_pend],
+        'camisetas'        => ['pagas' => $cam_pagas, 'pendentes' => $cam_pend, 'comissao' => $cam_comissao],
         'categorias'       => array_values($cat),
         'genero'           => array_values($genero),
         'idade'            => array_values($idade),
@@ -193,7 +198,7 @@ function dash_filtrar(array $inscricoes, array $categorias, string $mod): array
 /** Inscrições com os campos que o dashboard usa (nada de CPF, contato ou saúde). */
 function dash_inscricoes(PDO $pdo): array
 {
-    return $pdo->query("SELECT status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em,
+    return $pdo->query("SELECT status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, valor_comissao, criado_em,
                                pagamento_forma, pagamento_txid, cupom_id, valor_inscricao, valor_desconto,
                                (SELECT p.metodo FROM pagamentos p WHERE p.mp_id = inscricoes.pagamento_mp_id LIMIT 1) AS pag_metodo
                         FROM inscricoes WHERE status IN ('pago', 'pendente')")->fetchAll();

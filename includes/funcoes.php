@@ -87,7 +87,8 @@ function data_br(string $iso): string
 
 /**
  * Modelos da camiseta (ex.: manga curta e manga longa), cada um com o seu preço:
- * lista de ['slug' => ..., 'nome' => ..., 'valor' => float, 'foto' => caminho ou '', 'tabela' => caminho ou ''].
+ * lista de ['slug' => ..., 'nome' => ..., 'valor' => float, 'foto' => caminho ou '', 'tabela' => caminho ou '', 'comissao' => bool].
+ * 'comissao': o fornecedor paga comissão sobre esse modelo (padrão true, também em dados antigos sem a chave).
  * Dados antigos (só 'valor') viram um modelo "Camiseta".
  */
 function camiseta_modelos(array $cam): array
@@ -97,12 +98,36 @@ function camiseta_modelos(array $cam): array
         foreach ($cam['modelos'] as $m) {
             if (is_array($m) && (string) ($m['slug'] ?? '') !== '') {
                 $modelos[] = ['slug' => (string) $m['slug'], 'nome' => (string) ($m['nome'] ?? ''), 'valor' => (float) ($m['valor'] ?? 0),
-                              'foto' => (string) ($m['foto'] ?? ''), 'tabela' => (string) ($m['tabela'] ?? '')];
+                              'foto' => (string) ($m['foto'] ?? ''), 'tabela' => (string) ($m['tabela'] ?? ''),
+                              'comissao' => !array_key_exists('comissao', $m) || !empty($m['comissao'])];
             }
         }
         return $modelos;
     }
-    return [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => (float) ($cam['valor'] ?? 0), 'foto' => '', 'tabela' => '']];
+    return [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => (float) ($cam['valor'] ?? 0), 'foto' => '', 'tabela' => '', 'comissao' => true]];
+}
+
+/** Percentual de comissão do fornecedor sobre as camisetas (padrão 10 quando não está configurado). */
+function camiseta_comissao_pct(array $cam): float
+{
+    return isset($cam['comissao_pct']) ? (float) $cam['comissao_pct'] : 10.0;
+}
+
+/** Comissão (R$) de uma camiseta do modelo: valor × percentual, ou 0 se o modelo não gera comissão. */
+function comissao_valor(array $modelo, float $pct): float
+{
+    return !empty($modelo['comissao']) ? round((float) $modelo['valor'] * $pct / 100, 2) : 0.0;
+}
+
+/** Comissão (R$) da camiseta escolhida na inscrição, pelo modelo e pelo percentual do momento; 0 sem modelo válido. */
+function comissao_da_escolha(array $cam, ?string $slug): float
+{
+    foreach (camiseta_modelos($cam) as $m) {
+        if ($m['slug'] === $slug) {
+            return comissao_valor($m, camiseta_comissao_pct($cam));
+        }
+    }
+    return 0.0;
 }
 
 /** Um modelo da camiseta do evento atual pelo identificador, ou null. */

@@ -142,7 +142,7 @@ function itens_de(array $entrada, string $secao, array $campos): array
         $vazio = true;
         foreach ($campos as $c) {
             $limpo[$c] = campo($item, $c);
-            if ($c !== 'slug' && $c !== 'modalidade' && $limpo[$c] !== '') {
+            if ($c !== 'slug' && $c !== 'modalidade' && $c !== 'comissao' && $limpo[$c] !== '') {
                 $vazio = false;
             }
         }
@@ -196,8 +196,10 @@ function evento_para_formulario(array $ev): array
         ],
         'camiseta' => [
             'modelos' => array_map(function ($m) use ($dinheiro) {
-                return ['slug' => $m['slug'], 'nome' => $m['nome'], 'valor' => $dinheiro($m['valor']), 'foto' => $m['foto'], 'tabela' => $m['tabela']];
+                return ['slug' => $m['slug'], 'nome' => $m['nome'], 'valor' => $dinheiro($m['valor']), 'foto' => $m['foto'], 'tabela' => $m['tabela'],
+                        'comissao' => $m['comissao'] ? '1' : '0'];
             }, camiseta_modelos($ev['camiseta'] ?? [])),
+            'comissao_pct' => rtrim(rtrim(number_format(camiseta_comissao_pct($ev['camiseta'] ?? []), 2, ',', ''), '0'), ','),
             'prazo_iso' => $ev['camiseta']['prazo_iso'] ?? '',
             'tamanhos' => array_values($ev['camiseta']['tamanhos'] ?? []),
         ],
@@ -342,7 +344,7 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
     $modelos = [];
     $slugs_usados = array_column(camiseta_modelos($atual['camiseta'] ?? []), 'slug');
     $slugs_lista = [];
-    foreach (itens_de($cam, 'modelos', ['slug', 'nome', 'valor', 'foto', 'tabela']) as $n => $m) {
+    foreach (itens_de($cam, 'modelos', ['slug', 'nome', 'valor', 'foto', 'tabela', 'comissao']) as $n => $m) {
         $p = "camiseta.modelos.$n";
         $nome_m = $texto($m, 'nome', "$p.nome", 40, true, 'o nome do modelo');
         $valor_m = dinheiro($m['valor']);
@@ -370,7 +372,8 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
                 $imagens[$campo_img] = '';
             }
         }
-        $modelos[] = ['slug' => $slug_m, 'nome' => $nome_m, 'valor' => (float) $valor_m, 'foto' => $imagens['foto'], 'tabela' => $imagens['tabela']];
+        $modelos[] = ['slug' => $slug_m, 'nome' => $nome_m, 'valor' => (float) $valor_m, 'foto' => $imagens['foto'], 'tabela' => $imagens['tabela'],
+                     'comissao' => $m['comissao'] === '1']; // caixinha desmarcada posta "0"; sem o campo, não gera
     }
     if (!$modelos) {
         $erros['camiseta.modelos'] = 'Informe pelo menos um modelo de camiseta.';
@@ -397,7 +400,14 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
     if (!$tamanhos) {
         $erros['camiseta.tamanhos'] = 'Informe pelo menos um tamanho.';
     }
-    $dados['camiseta'] = ['modelos' => $modelos, 'prazo_iso' => $prazo_cam, 'tamanhos' => $tamanhos];
+    // Comissão do fornecedor (%): em branco = 10
+    $pct_texto = campo($cam, 'comissao_pct');
+    $pct = $pct_texto === '' ? 10.0 : dinheiro($pct_texto);
+    if ($pct === null || $pct > 100) {
+        $erros['camiseta.comissao_pct'] = 'Informe uma comissão de 0 a 100.';
+        $pct = 10.0;
+    }
+    $dados['camiseta'] = ['modelos' => $modelos, 'comissao_pct' => (float) $pct, 'prazo_iso' => $prazo_cam, 'tamanhos' => $tamanhos];
 
     // Categorias: o identificador (slug) de uma existente nunca muda; uma nova ganha um gerado do nome
     $existentes = array_column($atual['categorias'] ?? [], 'slug');

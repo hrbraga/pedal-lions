@@ -36,6 +36,7 @@ function camiseta_receber_envios(array $post, array $files, string $raiz): array
             'valor'  => (string) ($item['valor'] ?? ''),
             'foto'   => trim((string) ($item['foto'] ?? '')),
             'tabela' => trim((string) ($item['tabela'] ?? '')),
+            'comissao' => (string) ($item['comissao'] ?? ''), // caixinha "gera comissão": '1' ou '0'
         ];
         $envios = [];
         foreach ($tipos as $campo => $coisa) {

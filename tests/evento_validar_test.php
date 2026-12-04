@@ -41,8 +41,8 @@ function entrada_de(array $ev): array
                       'grupo_whatsapp' => $ev['contato']['grupo_whatsapp'] ?? ''],
         'camiseta' => [
             'modelos' => [
-                ['slug' => 'curta', 'nome' => 'Manga curta', 'valor' => '130,00'],
-                ['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => '150,00'],
+                ['slug' => 'curta', 'nome' => 'Manga curta', 'valor' => '130,00', 'comissao' => '1'],
+                ['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => '150,00', 'comissao' => '1'],
             ],
             'prazo_iso' => $ev['camiseta']['prazo_iso'], 'tamanhos' => $ev['camiseta']['tamanhos'],
         ],
@@ -80,8 +80,8 @@ $r = $v($valida);
 confere('entrada válida não tem erros', $r['erros'], []);
 confere('valor com vírgula vira número', $r['dados']['categorias'][0]['valor'], 70.0);
 confere('camiseta: modelos com valor em vírgula', $r['dados']['camiseta']['modelos'], [
-    ['slug' => 'curta', 'nome' => 'Manga curta', 'valor' => 130.0, 'foto' => '', 'tabela' => ''],
-    ['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => 150.0, 'foto' => '', 'tabela' => ''],
+    ['slug' => 'curta', 'nome' => 'Manga curta', 'valor' => 130.0, 'foto' => '', 'tabela' => '', 'comissao' => true],
+    ['slug' => 'longa', 'nome' => 'Manga longa', 'valor' => 150.0, 'foto' => '', 'tabela' => '', 'comissao' => true],
 ]);
 confere('camiseta: não grava mais o valor único', array_key_exists('valor', $r['dados']['camiseta']), false);
 confere('camiseta: modelo sem nome', isset($erros('camiseta.modelos.0.nome', '')['camiseta.modelos.0.nome']), true);
@@ -98,10 +98,35 @@ $longos['camiseta']['modelos'] = [
 $slugs_longos = array_column($v($longos)['dados']['camiseta']['modelos'], 'slug');
 confere('camiseta: nomes longos parecidos ganham identificadores diferentes', count(array_unique($slugs_longos)), 2);
 confere('camiseta: identificador cabe na coluna (20)', max(array_map('strlen', $slugs_longos)) <= 20, true);
+
+// Comissão do fornecedor: percentual da camiseta (0 a 100, com vírgula) e caixinha "gera comissão" por modelo
+$sem_pct = $valida;
+confere('validar: comissão padrão (sem o campo) grava 10', $v($sem_pct)['dados']['camiseta']['comissao_pct'] ?? null, 10.0);
+$com_pct = $valida;
+$com_pct['camiseta']['comissao_pct'] = '12,5';
+confere('validar: comissão em vírgula', $v($com_pct)['dados']['camiseta']['comissao_pct'] ?? null, 12.5);
+confere('validar: comissão acima de 100 dá erro', isset($erros('camiseta.comissao_pct', '150')['camiseta.comissao_pct']), true);
+confere('validar: comissão inválida dá erro', isset($erros('camiseta.comissao_pct', 'abc')['camiseta.comissao_pct']), true);
+$sem_caixa = $valida;
+unset($sem_caixa['camiseta']['modelos'][1]['comissao']);
+$desmarcada = $valida;
+$desmarcada['camiseta']['modelos'][0]['comissao'] = '0';
+$rm = $v($sem_caixa)['dados']['camiseta']['modelos'];
+confere('validar: modelo sem caixinha não gera comissão', $rm[1]['comissao'], false);
+confere('validar: caixinha desmarcada (0) não gera comissão', $v($desmarcada)['dados']['camiseta']['modelos'][0]['comissao'], false);
+confere('validar: modelo novo do evento_padrao gera comissão', array_column(camiseta_modelos($atual['camiseta']), 'comissao'), [true, true]);
+confere('comissão: modelo sem a chave (dados antigos) gera', camiseta_modelos(['modelos' => [['slug' => 'a', 'nome' => 'A', 'valor' => 10]]])[0]['comissao'], true);
+confere('comissão: percentual padrão é 10', [camiseta_comissao_pct([]), camiseta_comissao_pct(['comissao_pct' => 7.5]), camiseta_comissao_pct(['comissao_pct' => 0])], [10.0, 7.5, 0.0]);
+confere('comissão: modelo que gera', comissao_valor(['valor' => 130.0, 'comissao' => true], 10), 13.0);
+confere('comissão: modelo da corrida (não gera)', comissao_valor(['valor' => 130.0, 'comissao' => false], 10), 0.0);
+confere('comissão: arredonda em centavos', comissao_valor(['valor' => 99.9, 'comissao' => true], 12.5), 12.49);
+$ev_com = ['comissao_pct' => 10, 'modelos' => [['slug' => 'curta', 'nome' => 'C', 'valor' => 130, 'comissao' => true], ['slug' => 'corrida', 'nome' => 'R', 'valor' => 90, 'comissao' => false]]];
+confere('inscrição grava a comissão do modelo escolhido', [comissao_da_escolha($ev_com, 'curta'), comissao_da_escolha($ev_com, 'corrida'), comissao_da_escolha($ev_com, 'xyz'), comissao_da_escolha($ev_com, null)], [13.0, 0.0, 0.0, 0.0]);
+
 // Versão salva antes dos modelos (só valor) mesclada com o padrão: valem os modelos do padrão
 $mesclado = evento_mesclar(evento_padrao(), ['camiseta' => ['valor' => 130, 'prazo_iso' => '2027-02-20', 'tamanhos' => ['P', 'M']]]);
 confere('camiseta: versão antiga usa os modelos do padrão', array_column(camiseta_modelos($mesclado['camiseta']), 'valor', 'slug'), ['curta' => 130.0, 'longa' => 150.0]);
-confere('camiseta: formato antigo vira um modelo', camiseta_modelos(['valor' => 130]), [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => 130.0, 'foto' => '', 'tabela' => '']]);
+confere('camiseta: formato antigo vira um modelo', camiseta_modelos(['valor' => 130]), [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => 130.0, 'foto' => '', 'tabela' => '', 'comissao' => true]]);
 
 // Foto e tabela de medidas por modelo: só valem imagens enviadas pelo painel que existem no servidor
 $pasta_cam = patro_raiz() . '/' . CAMISETA_ENVIOS;
@@ -121,11 +146,12 @@ $fora = $valida;
 $fora['camiseta']['modelos'][0]['tabela'] = '../config/banco.php';
 confere('camiseta: caminho fora da pasta é recusado', isset($v($fora)['erros']['camiseta.modelos.0.tabela']), true);
 [$ent, $err_env] = camiseta_receber_envios(['camiseta' => ['modelos' => [
-    ['slug' => 'a', 'nome' => 'Ciclismo', 'valor' => '130', 'foto' => $img_teste, 'tabela' => ''],
+    ['slug' => 'a', 'nome' => 'Ciclismo', 'valor' => '130', 'foto' => $img_teste, 'tabela' => '', 'comissao' => '1'],
     ['slug' => '', 'nome' => '', 'valor' => '', 'foto' => '', 'tabela' => ''],
     ['slug' => 'b', 'nome' => 'Corrida', 'valor' => '120'],
 ]]], [], patro_raiz());
 confere('envio: modelo em branco sai da lista e a foto fica', [count($ent['camiseta']['modelos']), $ent['camiseta']['modelos'][0]['foto'], $err_env], [2, $img_teste, []]);
+confere('envio: a caixinha de comissão atravessa', [$ent['camiseta']['modelos'][0]['comissao'], $ent['camiseta']['modelos'][1]['comissao']], ['1', '']);
 unlink(patro_raiz() . '/' . $img_teste);
 if ($criou_pasta) {
     rmdir($pasta_cam);
@@ -319,6 +345,7 @@ confere('formulário traz os logos da pasta antiga, com nome', array_column($for
     ['assets/img/patrocinadores/Galdini.png', 'assets/img/patrocinadores/pebaaobruto.png', 'assets/img/patrocinadores/royal.png', 'assets/img/patrocinadores/vital.jpg']);
 confere('formulário: nome de cada patrocinador preenchido', count(array_filter(array_column($form['patrocinadores'], 'nome'))), 4);
 confere('ida e volta mantém os modelos de camiseta', $ida_volta['dados']['camiseta']['modelos'], camiseta_modelos($atual['camiseta']));
+confere('ida e volta mantém a comissão', $ida_volta['dados']['camiseta']['comissao_pct'], camiseta_comissao_pct($atual['camiseta']));
 confere('ida e volta mantém os patrocinadores', array_column($ida_volta['dados']['patrocinadores'], 'logo'), array_column($form['patrocinadores'], 'logo'));
 
 // Logo cujo arquivo sumiu do servidor (ex.: mudança de hospedagem): o patrocinador continua no formulário,

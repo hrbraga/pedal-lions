@@ -136,5 +136,16 @@ confere('inscrições bike e corrida separadas', array_map(function ($l) { retur
 confere('nome reservado: Inscrições corrida', fin_nome_reservado('Inscrições corrida'), true);
 confere('nome reservado: Inscrições bike', fin_nome_reservado('inscrições bike'), true);
 
+// Comissão do fornecedor: entra no dia do pagamento, só de inscrição paga
+$com = fin_automaticos([
+    ['status' => 'pago', 'pago_em' => '2026-12-05 10:00:00', 'valor_inscricao' => '60.00', 'valor_desconto' => '0', 'valor_taxa' => '0', 'valor_camiseta' => '130.00', 'valor_comissao' => '13.00'],
+    ['status' => 'pago', 'pago_em' => '2026-12-05 11:00:00', 'valor_inscricao' => '60.00', 'valor_desconto' => '0', 'valor_taxa' => '0', 'valor_camiseta' => '0', 'valor_comissao' => '0.00'],
+    ['status' => 'cancelado', 'pago_em' => '2026-12-06 09:00:00', 'valor_inscricao' => '60.00', 'valor_desconto' => '0', 'valor_taxa' => '0', 'valor_camiseta' => '150.00', 'valor_comissao' => '15.00'],
+    ['status' => 'pendente', 'pago_em' => null, 'valor_inscricao' => '60.00', 'valor_desconto' => '0', 'valor_taxa' => '0', 'valor_camiseta' => '130.00', 'valor_comissao' => '13.00'],
+]);
+confere('financeiro: comissão entra no dia do pagamento', array_values(array_filter($com, function ($l) { return $l['rotulo'] === 'Comissão do fornecedor (camisetas)'; })), [
+    ['data' => '2026-12-05', 'tipo' => 'entrada', 'rotulo' => 'Comissão do fornecedor (camisetas)', 'valor' => 1300, 'qtd' => 1]]);
+confere('financeiro: comissão vem logo depois de Camisetas', array_keys(FIN_AUTO)[3], 'Comissão do fornecedor (camisetas)');
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";
 exit($falhas ? 1 : 0);
