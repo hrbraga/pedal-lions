@@ -63,6 +63,8 @@ require __DIR__ . '/_topo.php';
 
 <h1>Pedidos da loja</h1>
 
+<p><a class="adm-btn adm-btn--claro" href="loja_relatorios.php">Pedido ao fornecedor e lista de retirada</a></p>
+
 <?php if ($erro_banco): ?>
     <p class="adm-aviso adm-aviso--erro">Erro ao consultar o banco: <?= e($erro_banco) ?></p>
 <?php endif; ?>
