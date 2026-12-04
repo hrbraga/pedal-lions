@@ -1,7 +1,7 @@
 <?php
 /**
  * Situação de uma inscrição, perguntada pelo modal de pagamento a cada poucos segundos.
- * Responde só o status. Se o aviso do Mercado Pago ainda não chegou, consulta a API (no máximo a cada 10 s).
+ * Responde só o status. Enquanto está pendente, pergunta ao Sicoob se o Pix foi pago (no máximo a cada 10 s por cobrança).
  */
 require_once __DIR__ . '/includes/funcoes.php';
 require_once __DIR__ . '/includes/db.php';
@@ -22,7 +22,7 @@ if (preg_match('/^[A-Z0-9]{10}$/', $codigo)) {
             return $st->fetch() ?: null;
         };
         $insc = $buscar();
-        $cfg  = mp_config();
+        $cfg  = sicoob_config();
         if ($insc && $cfg && $insc['status'] === 'pendente') {
             try {
                 pagamento_consultar($pdo, $cfg, $insc, vagas_por_modalidade(evento()), email_site_base($_SERVER), email_config());

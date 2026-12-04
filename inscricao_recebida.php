@@ -17,8 +17,8 @@ if (preg_match('/^[A-F0-9]{10}$/', $codigo)) {
                              FROM inscricoes WHERE codigo = :c LIMIT 1');
         $st->execute([':c' => $codigo]);
         $inscricao = $st->fetch() ?: null;
-        // Pagou com a página fechada e o aviso do Mercado Pago não chegou? Confere antes de mostrar (no máximo a cada 10 s)
-        $cfg_consulta = mp_config();
+        // Pagou com a página fechada e a tarefa agendada ainda não passou? Confere no Sicoob antes de mostrar (no máximo a cada 10 s)
+        $cfg_consulta = sicoob_config();
         if ($inscricao && $cfg_consulta && in_array($inscricao['status'], ['pendente', 'expirado'], true)) {
             try {
                 pagamento_consultar(db(), $cfg_consulta, $inscricao, vagas_por_modalidade($ev), email_site_base($_SERVER), email_config());
@@ -37,9 +37,9 @@ if (preg_match('/^[A-F0-9]{10}$/', $codigo)) {
     }
 }
 
-// Pagamento online: só para pendente com prazo e com o Mercado Pago configurado
-$cfg_mp   = mp_config();
-$online   = $inscricao && $cfg_mp && $inscricao['status'] === 'pendente' && !empty($inscricao['expira_em']);
+// Pagamento online: só para pendente com prazo e com o Sicoob configurado
+$cfg_sicoob = sicoob_config();
+$online   = $inscricao && $cfg_sicoob && $inscricao['status'] === 'pendente' && !empty($inscricao['expira_em']);
 $expirada = $inscricao && $inscricao['status'] === 'expirado';
 $prazo_txt = $online ? date('d/m \à\s H\hi', strtotime((string) $inscricao['expira_em'])) : '';
 // E-mail mascarado para a tela de confirmação (m*****@gmail.com)
@@ -76,7 +76,7 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
                 <p class="aviso aviso--ok"><strong>Inscrição confirmada.</strong> Não há valor a pagar.</p>
             <?php elseif ($online): ?>
                 <div class="aviso pag-aviso">
-                    <p><strong>Sua vaga está reservada até <?= e($prazo_txt) ?>.</strong> Pague com Pix ou cartão de crédito (até 2x) para garantir a inscrição. Depois do prazo, a vaga é liberada.</p>
+                    <p><strong>Sua vaga está reservada até <?= e($prazo_txt) ?>.</strong> Pague com Pix para garantir a inscrição: a confirmação sai na hora. Depois do prazo, a vaga é liberada.</p>
                     <p><button type="button" class="btn btn--ouro btn--pequeno" data-pag-abrir>Pagar agora</button></p>
                 </div>
             <?php elseif ($expirada): ?>
@@ -88,7 +88,7 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
                 </div>
             <?php elseif ($inscricao['status'] === 'cancelado'): ?>
                 <p class="aviso aviso--erro"><strong>Inscrição cancelada.</strong> Em caso de dúvida, fale com a organização.</p>
-            <?php elseif ($cfg_mp): /* pendente sem prazo (feita/reaberta no painel): o pagamento é combinado com a organização */ ?>
+            <?php elseif ($cfg_sicoob): /* pendente sem prazo (feita/reaberta no painel): o pagamento é combinado com a organização */ ?>
                 <p class="aviso"><strong>Sua vaga ainda não está garantida.</strong> A inscrição só é efetivada após a confirmação do pagamento. O pagamento desta inscrição é combinado diretamente com a organização.</p>
             <?php else: ?>
                 <p class="aviso"><strong>Sua vaga ainda não está garantida.</strong> A inscrição só é efetivada após a confirmação do pagamento. As instruções de pagamento serão divulgadas em breve e enviadas ao seu e-mail.</p>
@@ -149,8 +149,6 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
 <div class="pag-modal" id="pag-modal" hidden
      data-codigo="<?= e($inscricao['codigo']) ?>"
      data-expira="<?= e(date('c', strtotime((string) $inscricao['expira_em']))) ?>"
-     data-public-key="<?= e($cfg_mp['public_key']) ?>"
-     data-total="<?= e(number_format((float) $inscricao['valor_total'], 2, '.', '')) ?>"
      data-abrir="<?= isset($_GET['pagar']) ? '1' : '0' ?>">
     <div class="pag-modal__veu" data-pag-fechar></div>
     <div class="pag-modal__caixa" role="dialog" aria-modal="true" aria-labelledby="pag-titulo">
@@ -165,12 +163,8 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
 
         <div class="pag-modal__corpo" data-pag-etapa="pagar">
             <div class="pag-resumo"><span>Total a pagar</span><b><?= e(moeda((float) $inscricao['valor_total'])) ?></b></div>
-            <div class="pag-abas" role="tablist">
-                <button type="button" role="tab" id="pag-aba-pix" aria-controls="pag-painel-pix" aria-selected="true">Pix</button>
-                <button type="button" role="tab" id="pag-aba-cartao" aria-controls="pag-painel-cartao" aria-selected="false" tabindex="-1">Cartão de crédito</button>
-            </div>
-
-            <div class="pag-painel" id="pag-painel-pix" role="tabpanel" aria-labelledby="pag-aba-pix">
+            <div class="pag-painel" id="pag-painel-pix">
+                <h2 class="pag-painel__titulo">Pague com Pix</h2>
                 <div data-pag-pix<?= $pix ? '' : ' hidden' ?>>
                     <img class="pag-qr" alt="QR-Code do Pix" width="200" height="200"
                          src="<?= $pix ? 'data:image/png;base64,' . e((string) $pix['qr_base64']) : '' ?>">
@@ -189,14 +183,8 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
                 <div class="pag-falha" data-pag-sem-pix<?= $pix ? ' hidden' : '' ?>>
                     <p>Não foi possível gerar o Pix agora.</p>
                     <button type="button" class="btn btn--azul" data-pag-tentar>Tentar de novo</button>
-                    <p class="pag-nota">Você também pode pagar com cartão de crédito.</p>
+                    <p class="pag-nota">Sua vaga continua reservada até <?= e($prazo_txt) ?>.</p>
                 </div>
-            </div>
-
-            <div class="pag-painel" id="pag-painel-cartao" role="tabpanel" aria-labelledby="pag-aba-cartao" hidden>
-                <div id="pag-cartao-brick"></div>
-                <p class="pag-msg" data-pag-cartao-msg role="status" hidden></p>
-                <p class="pag-nota">🔒 Os dados do cartão vão direto para o Mercado Pago. Até 2x.</p>
             </div>
         </div>
 

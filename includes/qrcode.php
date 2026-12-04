@@ -4,7 +4,16 @@
  * Usa a biblioteca phpqrcode (lib/phpqrcode, LGPL) só para calcular a matriz de bits
  * e desenha o PNG aqui com GD, na memória: nada é gravado em disco.
  */
-require_once __DIR__ . '/../lib/phpqrcode/phpqrcode.php';
+// A phpqrcode é antiga e, no PHP 8, solta avisos de "Deprecated" (ao carregar e ao gerar). Com o debug local
+// mostrando todos os erros, eles sairiam no meio da página ou do JSON do pagamento_pix.php. Calamos só
+// E_DEPRECATED em volta da biblioteca (sem mexer nela) e devolvemos o error_reporting como estava.
+$qr_nivel_antes = error_reporting(error_reporting() & ~E_DEPRECATED);
+try {
+    require_once __DIR__ . '/../lib/phpqrcode/phpqrcode.php';
+} finally {
+    error_reporting($qr_nivel_antes);
+    unset($qr_nivel_antes);
+}
 
 /**
  * Devolve o PNG do QR-Code (cerca de 300x300, margem de 2 módulos, correção M) em base64,
@@ -20,6 +29,7 @@ function qr_png_base64(string $texto): ?string
         error_log('qr_png_base64: extensão GD ausente');
         return null;
     }
+    $nivel_antes = error_reporting(error_reporting() & ~E_DEPRECATED); // ver o comentário do require acima
     try {
         $linhas = QRcode::text($texto, false, QR_ECLEVEL_M, 1, 0);
         $modulos = count($linhas);
@@ -49,5 +59,7 @@ function qr_png_base64(string $texto): ?string
     } catch (Throwable $e) {
         error_log('qr_png_base64: falha ao gerar o QR-Code (' . get_class($e) . ')');
         return null;
+    } finally {
+        error_reporting($nivel_antes);
     }
 }

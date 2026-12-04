@@ -30,6 +30,8 @@ function sicoob_config(?string $arquivo = null): ?array
         'chave_pix'   => trim((string) $c['chave_pix']),
         'api'         => rtrim(trim((string) ($c['api'] ?? '')) ?: 'https://api.sicoob.com.br/pix/api/v2', '/'),
         'auth'        => trim((string) ($c['auth'] ?? '')) ?: 'https://auth.sicoob.com.br/auth/realms/cooperado/protocol/openid-connect/token',
+        // Endereço do site para os links dos e-mails da tarefa agendada (no terminal não há $_SERVER para descobrir)
+        'site'        => rtrim(trim((string) ($c['site'] ?? '')), '/'),
     ];
 }
 

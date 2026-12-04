@@ -15,6 +15,9 @@ require_once __DIR__ . '/../includes/email_pagamento.php';
 require_once __DIR__ . '/mp_falso_util.php';
 
 const PORTA_SICOOB = 25266; // Sicoob falso
+const PORTA_SITE   = 25262; // o site, para chamar os endpoints
+const PORTA_MORTA  = 25299; // ninguém escuta: "Sicoob fora do ar"
+const COD_PAGINA   = 'ACE0000001'; // a página da inscrição só aceita código hexadecimal
 const RAIZ         = __DIR__ . '/..';
 
 $falhas = 0;
@@ -88,10 +91,10 @@ function linha(int $id): array
 function limpar(): void
 {
     global $pdo;
-    $pdo->exec("DELETE p FROM pagamentos p JOIN inscricoes i ON i.id = p.inscricao_id WHERE i.codigo LIKE 'TSTPG%'");
-    $pdo->exec("DELETE c FROM cobrancas c JOIN inscricoes i ON i.id = c.ref_id AND c.origem = 'inscricao' WHERE i.codigo LIKE 'TSTPG%'");
+    $pdo->exec("DELETE p FROM pagamentos p JOIN inscricoes i ON i.id = p.inscricao_id WHERE (i.codigo LIKE 'TSTPG%' OR i.codigo = '" . COD_PAGINA . "')");
+    $pdo->exec("DELETE c FROM cobrancas c JOIN inscricoes i ON i.id = c.ref_id AND c.origem = 'inscricao' WHERE (i.codigo LIKE 'TSTPG%' OR i.codigo = '" . COD_PAGINA . "')");
     $pdo->exec("DELETE FROM cobrancas WHERE txid LIKE 'TSTPG%'");
-    $pdo->exec("DELETE FROM inscricoes WHERE codigo LIKE 'TSTPG%'");
+    $pdo->exec("DELETE FROM inscricoes WHERE codigo LIKE 'TSTPG%' OR codigo = '" . COD_PAGINA . "'");
     $pdo->exec("DELETE FROM cupons WHERE codigo = 'TSTPGCUPOM'");
 }
 /** Estado do Sicoob falso: ['cobrancas' => [...], 'pedidos' => [...]]. */
@@ -134,6 +137,28 @@ function cobs_de(int $id): array
     $st->execute([':id' => $id]);
     return $st->fetchAll();
 }
+/** Chama um endpoint do site de teste: [código HTTP, corpo]. */
+function chamar(string $caminho, string $metodo = 'GET', string $corpo = '', string $tipo = 'application/x-www-form-urlencoded'): array
+{
+    $ctx = stream_context_create(['http' => ['method' => $metodo, 'content' => $corpo, 'ignore_errors' => true, 'timeout' => 60,
+        'header' => "Content-Type: $tipo\r\n"]]);
+    $resp = (string) @file_get_contents('http://127.0.0.1:' . PORTA_SITE . '/' . $caminho, false, $ctx);
+    preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
+    return [(int) ($m[1] ?? 0), $resp];
+}
+/** Grava config/sicoob.php (o site e a tarefa agendada leem dele). */
+function escrever_sic(array $c): void
+{
+    file_put_contents(RAIZ . '/config/sicoob.php', '<?php return ' . var_export($c, true) . ";\n");
+}
+/** Roda a tarefa agendada como o hPanel faria (CLI): [código de saída, saída]. */
+function rodar_cron(): array
+{
+    $proc = proc_open([PHP_BINARY, RAIZ . '/cron/consultar_pix.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $canos);
+    $saida = stream_get_contents($canos[1]) . stream_get_contents($canos[2]);
+    return [proc_close($proc), $saida];
+}
+
 /** Gera o Pix da inscrição pelo site e devolve o txid. */
 function gerar(int $id): string
 {
@@ -161,19 +186,25 @@ function cob_extra(int $id): string
 // O teste usa config/sicoob.php (apontando para o falso; o site o lê para cancelar o Pix antigo depois de um pagamento)
 // e config/email.php com SMTP inexistente (nenhum e-mail de verdade sai). Os originais são guardados e restaurados no fim.
 $cfg_sic = ['client_id' => 'cliente-pagtest', 'certificado' => '', 'senha' => '', 'chave_pix' => 'chave-teste',
-            'api' => 'http://127.0.0.1:' . PORTA_SICOOB, 'auth' => 'http://127.0.0.1:' . PORTA_SICOOB . '/token'];
+            'api' => 'http://127.0.0.1:' . PORTA_SICOOB, 'auth' => 'http://127.0.0.1:' . PORTA_SICOOB . '/token', 'site' => 'https://site.test'];
 $arq_sic = RAIZ . '/config/sicoob.php';
 $arq_em  = RAIZ . '/config/email.php';
-$orig_sic = is_file($arq_sic) ? file_get_contents($arq_sic) : null;
-$orig_em  = is_file($arq_em) ? file_get_contents($arq_em) : null;
-if ($orig_em !== null) {
-    file_put_contents(sys_get_temp_dir() . '/email-config-copia-pagtest.php', $orig_em);
+// Os originais ficam guardados num arquivo temporário. Se ele já existe, a execução anterior morreu no meio
+// (ex.: saída cortada por "| head") sem restaurar: os originais de verdade são os de lá, não os de teste que ficaram.
+$copia_cfg = sys_get_temp_dir() . '/config-originais-pagtest.json';
+if (is_file($copia_cfg)) {
+    ['sic' => $orig_sic, 'em' => $orig_em] = json_decode((string) file_get_contents($copia_cfg), true);
+} else {
+    $orig_sic = is_file($arq_sic) ? file_get_contents($arq_sic) : null;
+    $orig_em  = is_file($arq_em) ? file_get_contents($arq_em) : null;
+    file_put_contents($copia_cfg, json_encode(['sic' => $orig_sic, 'em' => $orig_em]));
 }
-file_put_contents($arq_sic, '<?php return ' . var_export($cfg_sic, true) . ";\n");
+escrever_sic($cfg_sic);
 file_put_contents($arq_em, "<?php return ['host' => '127.0.0.1', 'porta' => 25268, 'seguranca' => '', 'usuario' => 'contato@exemplo.test', 'senha' => 'x'];\n");
 @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
 @unlink(sys_get_temp_dir() . '/sicoob_token_' . sha1($cfg_sic['client_id'] . '|' . $cfg_sic['auth']) . '.json');
-$proc_sic = mp_falso_subir(PORTA_SICOOB, 'sicoob_falso.php');
+$proc_sic  = mp_falso_subir(PORTA_SICOOB, 'sicoob_falso.php');
+$proc_site = mp_falso_subir_site(PORTA_SITE, RAIZ);
 
 limpar();
 try {
@@ -524,17 +555,86 @@ try {
     $p34 = insc_teste(['cpf' => '90000000054', 'status' => 'pago']);
     $pdo->prepare("INSERT INTO pagamentos (inscricao_id, mp_id, metodo, status, valor) VALUES (:id, 'TSTPG-MP-1', 'pix', 'approved', 130.00)")->execute([':id' => $p34]);
     confere('excluir inscrição com pagamento do Mercado Pago (histórico) é recusado', is_string(pagamento_motivo_nao_excluir($pdo, linha($p34))), true);
+    // ---- Páginas públicas, com o site de pé (php -S) e o Sicoob falso ----
+    $pe = insc_teste(['cpf' => '90000000060'], 'NOW() + INTERVAL 1 HOUR');
+    $te = gerar($pe);
+    $ce = linha($pe)['codigo'];
+    [$http, $resp] = chamar("pagamento_status.php?c=$ce");
+    confere('status: pendente antes de pagar', [$http, json_decode($resp, true)], [200, ['status' => 'pendente']]);
+    sic_pagar($te);
+    $pdo->exec("UPDATE cobrancas SET consultado_em = NULL WHERE txid = '$te'"); // passa dos 10 s entre consultas
+    [$http, $resp] = chamar("pagamento_status.php?c=$ce");
+    confere('status: pago depois de pagar no falso', [$http, json_decode($resp, true)], [200, ['status' => 'pago']]);
+    confere('status: pago com o txid', linha($pe)['pagamento_txid'], $te);
+    [$http] = chamar('pagamento_status.php?c=FFFFFFFFFF');
+    confere('status: código desconhecido → 404', $http, 404);
+
+    // "Tentar de novo": gera o Pix pelo endpoint (JSON limpo, mesmo com o debug local mostrando os erros)
+    $pp = insc_teste(['cpf' => '90000000061'], 'NOW() + INTERVAL 1 HOUR');
+    [$http, $resp] = chamar('pagamento_pix.php', 'POST', 'c=' . linha($pp)['codigo']);
+    $j = json_decode($resp, true);
+    confere('pix: gera pelo endpoint', [$http, $j['ok'] ?? null, strlen((string) ($j['pix']['qr_base64'] ?? '')) > 100,
+            ($j['pix']['copia_cola'] ?? '') === (cobs_de($pp)[0]['copia_cola'] ?? null)], [200, true, true, true]);
+    confere('pix: JSON sem avisos do PHP', str_contains($resp, 'Deprecated') || str_contains($resp, 'Warning'), false);
+    [$http] = chamar('pagamento_pix.php');
+    confere('pix: só POST', $http, 405);
+
+    // Sicoob fora do ar: responde ok:false, sem gravar cobrança e sem oferecer cartão
+    $pf = insc_teste(['cpf' => '90000000062'], 'NOW() + INTERVAL 1 HOUR');
+    escrever_sic(['api' => 'http://127.0.0.1:' . PORTA_MORTA, 'auth' => 'http://127.0.0.1:' . PORTA_MORTA . '/token'] + $cfg_sic);
+    try {
+        [$http, $resp] = chamar('pagamento_pix.php', 'POST', 'c=' . linha($pf)['codigo']);
+    } finally {
+        escrever_sic($cfg_sic);
+    }
+    $j = json_decode($resp, true);
+    confere('pix: tentar de novo', [$http, $j['ok'] ?? null, is_string($j['erro'] ?? null), count(cobs_de($pf))], [200, false, true, 0]);
+    confere('pix: erro sem cartão', (bool) preg_match('/cart[ãa]o/iu', (string) ($j['erro'] ?? '')), false);
+
+    // A página da inscrição: QR, copia e cola e contagem, sem aba de cartão
+    $ph = insc_teste(['cpf' => '90000000064', 'codigo' => COD_PAGINA], 'NOW() + INTERVAL 1 HOUR');
+    gerar($ph);
+    [$http, $html] = chamar('inscricao_recebida.php?c=' . COD_PAGINA . '&pagar=1');
+    confere('página: 200', $http, 200);
+    confere('página: QR do Pix', (bool) preg_match('#<img class="pag-qr"[^>]*src="data:image/png;base64,[A-Za-z0-9+/=]{100,}"#', $html), true);
+    confere('página: copia e cola', (bool) preg_match('#aria-label="Pix copia e cola" value="[^"]{20,}"#', $html), true);
+    confere('página: contagem', str_contains($html, 'data-pag-contagem'), true);
+    confere('página: sem abas', str_contains($html, 'tablist'), false);
+    confere('página: sem cartão', (bool) preg_match('/cart[ãa]o|até 2x|mercado ?pago|public-key/iu', $html), false);
+    confere('página: sem avisos do PHP', str_contains($html, 'Deprecated') || str_contains($html, 'Warning'), false);
+    confere('página: texto do Pix', str_contains($html, 'Pague com Pix'), true);
+    [$http] = chamar('pagamento_cartao.php', 'POST', '{}', 'application/json');
+    confere('cartão: endpoint não existe mais', $http, 404);
+
+    // Aviso antigo do Mercado Pago (ainda cadastrado lá): responde 200 sem processar nada
+    [$http, $resp] = chamar('pagamento_aviso.php?data.id=123&type=payment', 'POST', '{"type":"payment","data":{"id":"123"}}', 'application/json');
+    confere('aviso antigo responde 200', [$http, json_decode($resp, true)], [200, ['ok' => true]]);
+
+    // Tarefa agendada: pago com a página fechada, ninguém consultando
+    $pk = insc_teste(['cpf' => '90000000063'], 'NOW() + INTERVAL 1 HOUR');
+    $tk = gerar($pk);
+    sic_pagar($tk);
+    [$cod, $out] = rodar_cron();
+    confere('cron: aplica pagamento com a página fechada', [$cod, status_de($pk), linha($pk)['pagamento_txid']], [0, 'pago', $tk]);
+    confere('cron: imprime o resumo', (bool) preg_match('/consultadas \d+, pagas [1-9]\d*/', $out), true);
+    confere('cron: sem avisos do PHP', str_contains($out, 'Deprecated') || str_contains($out, 'Warning'), false);
+    escrever_sic(array_diff_key($cfg_sic, ['site' => 1]));
+    try {
+        [$cod, $out] = rodar_cron();
+    } finally {
+        escrever_sic($cfg_sic);
+    }
+    confere('cron: sem o endereço do site recusa', [$cod, str_contains($out, "'site'")], [1, true]);
+    [$http, $resp] = chamar('cron/consultar_pix.php');
+    confere('cron: pelo navegador não roda', str_contains($resp, 'consultadas'), false);
 } finally {
     limpar();
     mp_falso_parar($proc_sic, PORTA_SICOOB);
+    mp_falso_parar($proc_site, PORTA_SITE);
     @unlink(sys_get_temp_dir() . '/sicoob_falso_' . PORTA_SICOOB . '.json');
     $orig_sic === null ? @unlink($arq_sic) : file_put_contents($arq_sic, $orig_sic);
-    if ($orig_em === null) {
-        @unlink($arq_em);
-    } else {
-        file_put_contents($arq_em, $orig_em);
-        @unlink(sys_get_temp_dir() . '/email-config-copia-pagtest.php');
-    }
+    $orig_em === null ? @unlink($arq_em) : file_put_contents($arq_em, $orig_em);
+    @unlink($copia_cfg);
 }
 
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";

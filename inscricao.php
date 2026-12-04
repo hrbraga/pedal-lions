@@ -187,9 +187,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Total zerado (ex.: cupom de 100%) não tem o que pagar: já entra como pago
                     $status = $valor_total <= 0 ? 'pago' : 'pendente';
                     $pago_em = $status === 'pago' ? date('Y-m-d H:i:s') : null;
-                    // Pagamento online ligado (config/mercadopago.php): a pendente tem prazo e o Pix é gerado logo após gravar
-                    $cfg_mp       = mp_config();
-                    $pagar_online = $cfg_mp !== null && $status === 'pendente';
+                    // Pagamento online ligado (config/sicoob.php): a pendente tem prazo e o Pix é gerado logo após gravar
+                    $cfg_sicoob   = sicoob_config();
+                    $pagar_online = $cfg_sicoob !== null && $status === 'pendente';
 
                     $sql = 'INSERT INTO inscricoes
                             (codigo, nome, cpf, nascimento, sexo, email, telefone, cidade, uf, categoria, equipe,
@@ -253,10 +253,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     liberar_trava_vagas($pdo, $trava_vagas);
                     unset($_SESSION['csrf']);
                     if ($pagar_online) {
-                        // Fora da trava: o Mercado Pago e o e-mail podem levar alguns segundos. Falhas só ficam registradas;
+                        // Fora da trava: o Sicoob e o e-mail podem levar alguns segundos. Falhas só ficam registradas;
                         // a inscrição está gravada e a página de pagamento oferece "Tentar de novo".
                         try {
-                            pagamento_gerar_pix($pdo, $cfg_mp, $novo_id);
+                            pagamento_gerar_pix($pdo, $cfg_sicoob, $novo_id);
                             email_instrucoes_enviar($pdo, $novo_id, email_site_base($_SERVER), email_config());
                         } catch (Throwable $e) {
                             error_log('Pedal Solidário – pós-inscrição (Pix/e-mail): ' . $e->getMessage());

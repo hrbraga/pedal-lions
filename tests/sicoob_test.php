@@ -54,6 +54,10 @@ try {
     confere('certificado e senha lidos', [$c['certificado'] ?? null, $c['senha'] ?? null], ['C:/c.pfx', 's']);
     confere('API padrão do Sicoob', $c['api'] ?? null, 'https://api.sicoob.com.br/pix/api/v2');
     confere('autenticação padrão do Sicoob', $c['auth'] ?? null, 'https://auth.sicoob.com.br/auth/realms/cooperado/protocol/openid-connect/token');
+    confere('sem endereço do site: vazio', $c['site'] ?? null, '');
+    file_put_contents($tmp, "<?php return ['client_id' => 'abc', 'chave_pix' => 'chave', 'site' => ' https://site.test/ '];
+");
+    confere('endereço do site sem barra no fim', sicoob_config($tmp)['site'] ?? null, 'https://site.test');
 
     // Identificador da cobrança
     $t1 = sicoob_txid();

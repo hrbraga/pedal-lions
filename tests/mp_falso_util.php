@@ -22,7 +22,9 @@ function mp_falso_subir(int $porta, string $script = 'mp_falso.php')
 function mp_falso_subir_site(int $porta, string $raiz)
 {
     $log = sys_get_temp_dir() . '/site_teste_' . $porta . '.log';
-    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $porta, '-t', $raiz],
+    // O teste roda com -d extension=gd (o QR-Code do Pix precisa); o site de teste também
+    $gd = extension_loaded('gd') ? ['-d', 'extension=gd'] : [];
+    $proc = proc_open(array_merge([PHP_BINARY], $gd, ['-S', '127.0.0.1:' . $porta, '-t', $raiz]),
                       [['pipe', 'r'], ['file', $log, 'a'], ['file', $log, 'a']], $pipes);
     for ($k = 0; $k < 50 && !($s = @fsockopen('127.0.0.1', $porta, $en, $es, 0.2)); $k++) {
         usleep(100000);

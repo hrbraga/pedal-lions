@@ -21,6 +21,9 @@ return [
     'certificado' => '/home/usuario/certificados/sicoob.pfx',
     'senha'       => 'senha-do-certificado',
     'chave_pix'   => 'chave-pix-da-conta',
+    // Endereço do site, sem barra no fim. A tarefa agendada (cron/consultar_pix.php) usa nos links dos
+    // e-mails de confirmação; sem ele a tarefa não roda.
+    'site'        => 'https://lionsclubecornelio.com',
     // Só mude se o Sicoob orientar (ex.: ambiente de testes/sandbox). Padrões abaixo:
     // 'api'  => 'https://api.sicoob.com.br/pix/api/v2',
     // 'auth' => 'https://auth.sicoob.com.br/auth/realms/cooperado/protocol/openid-connect/token',

@@ -29,5 +29,18 @@ confere('largura >= 200', $info[0] >= 200, true);
 confere('largura perto de 300', $info[0] <= 400, true);
 confere('texto vazio -> null', qr_png_base64(''), null);
 
+// Com todos os erros na tela (modo debug local), a biblioteca não pode sujar a saída com avisos de "Deprecated"
+// (estragaria o JSON do pagamento_pix.php); e o error_reporting de quem chamou volta como estava.
+$script = "<?php error_reporting(E_ALL); require " . var_export(realpath(__DIR__ . '/../includes/qrcode.php'), true) . "; "
+        . '$r = qr_png_base64("abc"); echo is_string($r) ? "PNG" : "NULL", "|", error_reporting() === E_ALL ? "E_ALL" : error_reporting();';
+$arq = tempnam(sys_get_temp_dir(), 'qrdebug');
+file_put_contents($arq, $script);
+$proc = proc_open([PHP_BINARY, '-d', 'extension=gd', '-d', 'display_errors=1', $arq], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $canos);
+$saida = stream_get_contents($canos[1]) . stream_get_contents($canos[2]);
+proc_close($proc);
+@unlink($arq);
+confere('debug: nenhum Deprecated na saída', str_contains((string) $saida, 'Deprecated'), false);
+confere('debug: gera e devolve o error_reporting', trim((string) $saida), 'PNG|E_ALL');
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";
 exit($falhas ? 1 : 0);
