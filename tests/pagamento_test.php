@@ -48,6 +48,11 @@ confere('rótulo: online', pagamento_forma_rotulo('visa', 3, null), 'Cartão vis
 confere('rótulo: nada', pagamento_forma_rotulo(null, null, null), '');
 
 $pdo = db();
+
+// esquema do pagamento pelo Sicoob: tabela de cobranças e colunas novas da inscrição
+confere('esquema: tabela cobrancas', (bool)$pdo->query("SHOW TABLES LIKE 'cobrancas'")->fetch(), true);
+confere('esquema: inscricoes.pagamento_txid', (bool)$pdo->query("SHOW COLUMNS FROM inscricoes LIKE 'pagamento_txid'")->fetch(), true);
+confere('esquema: inscricoes.valor_comissao', (bool)$pdo->query("SHOW COLUMNS FROM inscricoes LIKE 'valor_comissao'")->fetch(), true);
 $seq = 0;
 /** Insere uma inscrição de teste e devolve o id. $expira: expressão SQL (ex.: "NOW() - INTERVAL 1 MINUTE") ou null. */
 function insc_teste(array $campos = [], ?string $expira = null): int

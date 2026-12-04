@@ -195,6 +195,36 @@ function esquema_atualizar(PDO $pdo): void
         if (!$pdo->query("SHOW COLUMNS FROM inscricoes LIKE 'pagamento_forma'")->fetch()) {
             $pdo->exec("ALTER TABLE inscricoes ADD COLUMN pagamento_forma VARCHAR(20) NULL AFTER pagamento_mp_id");
         }
+        // Pagamento pelo Sicoob: cobranças Pix (inscrição e pedido da loja) e comissão sobre a camiseta
+        if (!$pdo->query("SHOW TABLES LIKE 'cobrancas'")->fetch()) {
+            $pdo->exec("CREATE TABLE cobrancas (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                txid VARCHAR(35) NOT NULL UNIQUE,
+                origem ENUM('inscricao','pedido') NOT NULL,
+                ref_id INT UNSIGNED NOT NULL,
+                valor DECIMAL(8,2) NOT NULL,
+                status VARCHAR(40) NOT NULL,
+                copia_cola TEXT NULL,
+                qr_base64 MEDIUMTEXT NULL,
+                expira_em DATETIME NULL,
+                e2e_id VARCHAR(40) NULL,
+                valor_pago DECIMAL(8,2) NULL,
+                pago_em DATETIME NULL,
+                consultado_em DATETIME NULL,
+                criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_ref (origem, ref_id),
+                INDEX idx_status (status)
+            ) ENGINE=InnoDB");
+        }
+        if (!$pdo->query("SHOW COLUMNS FROM inscricoes LIKE 'pagamento_txid'")->fetch()) {
+            $pdo->exec("ALTER TABLE inscricoes ADD COLUMN pagamento_txid VARCHAR(35) NULL AFTER pagamento_mp_id");
+        }
+        if (!$pdo->query("SHOW COLUMNS FROM inscricoes LIKE 'valor_comissao'")->fetch()) {
+            $pdo->exec("ALTER TABLE inscricoes ADD COLUMN valor_comissao DECIMAL(8,2) NOT NULL DEFAULT 0 AFTER valor_camiseta");
+            // só ao criar a coluna: inscrições antigas recebem 10% da camiseta
+            $pdo->exec("UPDATE inscricoes SET valor_comissao = ROUND(valor_camiseta * 0.10, 2) WHERE valor_camiseta > 0");
+        }
     } catch (PDOException $e) {
         error_log('Pedal Solidário – atualização do esquema: ' . $e->getMessage());
     }

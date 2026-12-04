@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS inscricoes (
     aceite_termo TINYINT(1) NOT NULL DEFAULT 0,
     valor_inscricao DECIMAL(8,2) NOT NULL,
     valor_camiseta DECIMAL(8,2) NOT NULL DEFAULT 0,
+    valor_comissao DECIMAL(8,2) NOT NULL DEFAULT 0,   -- comissão sobre a camiseta (10%), repassada ao fornecedor/clube
     valor_desconto DECIMAL(8,2) NOT NULL DEFAULT 0,   -- desconto do cupom (só na inscrição)
     cupom_id INT UNSIGNED NULL,
     cupom_codigo VARCHAR(30) NULL,
@@ -34,6 +35,7 @@ CREATE TABLE IF NOT EXISTS inscricoes (
     pago_em DATETIME NULL,
     expira_em DATETIME NULL,                         -- prazo para pagar (pagamento online); NULL = não expira
     pagamento_mp_id VARCHAR(30) NULL,                -- pagamento do Mercado Pago que quitou a inscrição
+    pagamento_txid VARCHAR(35) NULL,                 -- cobrança Pix do Sicoob que quitou a inscrição
     pagamento_forma VARCHAR(20) NULL,                -- forma escolhida ao confirmar pelo painel (dinheiro, pix_mp, ...)
     pagamento_alerta VARCHAR(255) NULL,              -- destaque no painel (ex.: "paga sem vaga — devolver o dinheiro")
     email_pago_em DATETIME NULL,                     -- quando saiu o e-mail de pagamento confirmado
@@ -127,4 +129,25 @@ CREATE TABLE IF NOT EXISTS pagamentos (
     criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_inscricao (inscricao_id)
+) ENGINE=InnoDB;
+
+-- Cobranças Pix do Sicoob (da inscrição ou do pedido da loja)
+CREATE TABLE IF NOT EXISTS cobrancas (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    txid VARCHAR(35) NOT NULL UNIQUE,            -- identificador da cobrança no Sicoob
+    origem ENUM('inscricao','pedido') NOT NULL,
+    ref_id INT UNSIGNED NOT NULL,                -- id da inscrição ou do pedido
+    valor DECIMAL(8,2) NOT NULL,
+    status VARCHAR(40) NOT NULL,                 -- status da cobrança no Sicoob (ATIVA, CONCLUIDA…)
+    copia_cola TEXT NULL,
+    qr_base64 MEDIUMTEXT NULL,
+    expira_em DATETIME NULL,
+    e2e_id VARCHAR(40) NULL,                     -- id fim a fim do Pix recebido
+    valor_pago DECIMAL(8,2) NULL,
+    pago_em DATETIME NULL,
+    consultado_em DATETIME NULL,                 -- última consulta à API feita pela página de pagamento
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_ref (origem, ref_id),
+    INDEX idx_status (status)
 ) ENGINE=InnoDB;
