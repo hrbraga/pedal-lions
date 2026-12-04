@@ -84,16 +84,6 @@ function sicoob_opcoes_curl(array $cfg): array
 }
 
 /**
- * Token de acesso (client credentials). Reaproveita o guardado em arquivo até 60 s antes de vencer;
- * com $renovar pede um novo. Devolve null se o Sicoob não deu o token; aí $motivo explica em poucas palavras
- * (código HTTP ou o erro de conexão/certificado do cURL), sem token, senha, client_id nem certificado.
- */
-function sicoob_token(array $cfg, bool $renovar = false, ?string &$motivo = null): ?string
-{
-    return sicoob_token_pedir($cfg, $renovar, $motivo);
-}
-
-/**
  * Os campos padrão de erro do OAuth na resposta recusada ("error" e "error_description", ex.: invalid_client),
  * como " — invalid_client: Invalid client credentials", ou '' se não vierem. Não trazem segredo: são textos fixos
  * do servidor de autenticação. Só caracteres comuns, no máximo 150.
@@ -109,7 +99,19 @@ function sicoob_erro_oauth(string $corpo): string
     return ' — ' . mb_substr($texto, 0, 150);
 }
 
-function sicoob_token_pedir(array $cfg, bool $renovar, ?string &$motivo): ?string
+/** Permissões (escopos) que o Sicoob pôs no último token guardado, como ele devolveu, ou '' se não se sabe. */
+function sicoob_token_escopo(array $cfg): string
+{
+    $g = json_decode((string) @file_get_contents(sicoob_arquivo_token($cfg)), true);
+    return is_array($g) && is_string($g['escopo'] ?? null) ? $g['escopo'] : '';
+}
+
+/**
+ * Token de acesso (client credentials). Reaproveita o guardado em arquivo até 60 s antes de vencer;
+ * com $renovar pede um novo. Devolve null se o Sicoob não deu o token; aí $motivo explica em poucas palavras
+ * (código HTTP ou o erro de conexão/certificado do cURL), sem token, senha, client_id nem certificado.
+ */
+function sicoob_token(array $cfg, bool $renovar = false, ?string &$motivo = null): ?string
 {
     $motivo = null;
     $arquivo = sicoob_arquivo_token($cfg);
@@ -149,7 +151,8 @@ function sicoob_token_pedir(array $cfg, bool $renovar, ?string &$motivo): ?strin
         error_log('Pedal Solidário – Sicoob respondeu ao pedido de token sem access_token (HTTP ' . $http . ')');
         return null;
     }
-    if (@file_put_contents($arquivo, json_encode(['token' => $d['access_token'], 'expira' => time() + (int) ($d['expires_in'] ?? 300)]), LOCK_EX) !== false) {
+    if (@file_put_contents($arquivo, json_encode(['token' => $d['access_token'], 'expira' => time() + (int) ($d['expires_in'] ?? 300),
+                                          'escopo' => is_string($d['scope'] ?? null) ? $d['scope'] : '']), LOCK_EX) !== false) {
         @chmod($arquivo, 0600); // só o dono do processo lê o token
     }
     return (string) $d['access_token'];
@@ -201,7 +204,18 @@ function sicoob_requisicao(array $cfg, string $metodo, string $caminho, ?array $
     $erro  = null;
     if ($http < 200 || $http >= 300) {
         $detalhe = $dados['detail'] ?? $dados['title'] ?? $dados['mensagem'] ?? null;
-        $erro = mb_substr('Sicoob respondeu ' . $http . (is_string($detalhe) && $detalhe !== '' ? ': ' . $detalhe : ''), 0, 255);
+        $erro = 'Sicoob respondeu ' . $http . (is_string($detalhe) && $detalhe !== '' ? ': ' . $detalhe : '');
+        if ($http === 401 || $http === 403) {
+            // Para achar a causa da recusa: o texto que o Sicoob devolveu e as permissões que vieram no token
+            // (nomes como cob.read; nunca o token em si)
+            $texto = trim(preg_replace('/[^\p{L}\p{N} _.,:;()\/-]/u', ' ', (string) $resp) ?? '');
+            $texto = preg_replace('/\s+/', ' ', $texto) ?? '';
+            if ($texto !== '' && !is_string($detalhe)) {
+                $erro .= ' — resposta: ' . mb_substr($texto, 0, 100);
+            }
+            $erro .= ' — permissões no token: ' . (sicoob_token_escopo($cfg) !== '' ? sicoob_token_escopo($cfg) : 'não informadas');
+        }
+        $erro = mb_substr($erro, 0, 255);
     }
     return ['http' => $http, 'dados' => $dados, 'erro' => $erro];
 }
