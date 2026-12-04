@@ -56,32 +56,38 @@ entre as linhas `<<<'HTML'` e `HTML,`.
    com os dados do passo 2 (`debug` false). Como ele não está no git, as atualizações não o apagam.
    **E-mail:** crie também `email.php` copiando `email.exemplo.php` e coloque a senha da caixa (hPanel → E-mails).
    Sem ele, o site não envia o aviso de pagamento confirmado (o painel mostra "e-mail não configurado").
-   **Mercado Pago:** crie `mercadopago.php` copiando `mercadopago.exemplo.php` (veja "Pagamento (Mercado Pago)" abaixo).
+   **Sicoob:** crie `sicoob.php` copiando `sicoob.exemplo.php` (veja "Pagamento (Sicoob Pix)" abaixo).
 5. **HTTPS:** hPanel → Segurança → SSL → instale o certificado grátis e ative "Forçar HTTPS".
 6. **Primeiro administrador:** abra `https://SEU-DOMINIO/admin/` → cadastre usuário e senha (a tela se desativa depois).
 7. **Inscrições:** começam fechadas ("As inscrições ainda não estão abertas."). Abra no painel em Dados do Evento → Inscrições.
-8. **Conferir a proteção:** `https://SEU-DOMINIO/.git/config`, `/database/schema.sql`, `/config/banco.php`, `/config/email.php` e `/config/mercadopago.php` devem dar
+8. **Conferir a proteção:** `https://SEU-DOMINIO/.git/config`, `/database/schema.sql`, `/config/banco.php`, `/config/email.php` e `/config/sicoob.php` devem dar
    "não encontrado" (404). O `.htaccess` da raiz cuida disso; o de `uploads/` só deixa abrir imagens.
 9. **Logos enviados pelo painel** ficam em `uploads/patrocinadores/` (fora do git): a pasta precisa existir com permissão de
    escrita (o site a cria sozinho) e deve ser mantida ao mudar de hospedagem. Depois de enviar um logo, abra-o no navegador para conferir.
-## Pagamento (Mercado Pago)
-O atleta paga com Pix ou cartão de crédito (até 2x) num modal logo depois de se inscrever; a inscrição vira paga sozinha,
-o e-mail de confirmação sai e o valor entra no Financeiro. Quem não paga em **6 horas** (`PAGAMENTO_PRAZO_HORAS` em
-`includes/pagamento.php`) fica "Não paga (expirada)": a vaga, o CPF e o cupom são liberados.
-1. **Credenciais:** mercadopago.com.br/developers → Suas integrações → sua aplicação → Credenciais. Comece pelas **de teste**
-   (começam com `TEST-`). Em `config/mercadopago.php` (fora do git) preencha `access_token` e `public_key`.
-2. **Aviso de pagamento (webhook):** na mesma aplicação → Webhooks → Configurar notificações → URL de produção
-   `https://lionsclubecornelio.com/pagamento_aviso.php`, evento **Pagamentos** → salvar. Copie a **assinatura secreta** para
-   `webhook_secret`. Sem ela os avisos são recusados: o site só confirma quando o atleta (ou o painel, no botão
-   "Conferir no Mercado Pago" da inscrição) abre a página de pagamento. Confira o webhook antes de abrir as inscrições.
-3. **Testar:** faça uma inscrição no site com as credenciais de teste e pague com o Pix de teste ou um cartão de teste
-   (lista em mercadopago.com.br/developers → Cartões de teste; nome do titular `APRO` aprova, `OTHE` recusa).
-4. **Produção:** troque `access_token` e `public_key` pelas credenciais de produção (e confira o webhook de produção).
-5. **Juros do parcelamento:** quem paga os juros das 2x é uma opção da conta do Mercado Pago (Seu negócio → Custos), não do site.
-- Sem `config/mercadopago.php` o site funciona como antes: inscrição pendente sem prazo e confirmação manual no painel.
-- No painel: "Não paga (expirada)", a forma de pagamento e alertas como "paga sem vaga — devolver o dinheiro",
-  "pagamento em duplicidade — devolver o dinheiro" e "estornado no Mercado Pago" (estorno é feito no painel do Mercado Pago).
-- Testes: `php tests/mercadopago_test.php` e `php tests/pagamento_test.php` (usam um Mercado Pago falso, sem internet).
+## Pagamento (Sicoob Pix)
+O atleta paga com Pix num modal logo depois de se inscrever (QR Code e "copia e cola"). Não há cartão: só Pix, pela API do Sicoob.
+O Sicoob não avisa o site: a confirmação é por consulta. A página de pagamento consulta sozinha enquanto está aberta, e a tarefa
+agendada `cron/consultar_pix.php` consulta as pendentes a cada 5 minutos. Ao confirmar, a inscrição vira paga, o e-mail de
+confirmação sai e o valor entra no Financeiro. Quem não paga em **6 horas** (`PAGAMENTO_PRAZO_HORAS` em `includes/pagamento.php`)
+fica "Não paga (expirada)": a vaga, o CPF e o cupom são liberados.
+1. **Credenciais:** em `config/`, copie `sicoob.exemplo.php` para `sicoob.php` (fora do git) e preencha `client_id`, `certificado`
+   (caminho completo do .pfx), `senha`, `chave_pix` e `site` (endereço do site, sem barra no fim; a tarefa agendada precisa dele).
+   `api` e `auth` só mudam se o Sicoob orientar. Nunca coloque credenciais no git nem em conversas.
+2. **Certificado:** guarde o arquivo .pfx **fora de `public_html`**, por exemplo em `/home/<usuario>/sicoob/` (Gerenciador de
+   Arquivos → suba o arquivo nessa pasta) e use esse caminho em `certificado`.
+3. **Tarefa agendada:** hPanel → Avançado → Cron Jobs → a cada 5 minutos, comando
+   `/usr/bin/php /home/<usuario>/public_html/cron/consultar_pix.php >/dev/null 2>&1`
+   (o redirecionamento evita um e-mail a cada execução).
+4. **Testar:** no painel, **Pix de teste** (só administradores com acesso total): gera uma cobrança de R$ 0,01 para conferir as
+   credenciais. Pague e confira que vira paga em até 5 minutos, ou use "Consultar agora".
+5. **Tarifas:** se o Sicoob cobrar tarifa pelo Pix, lance em Financeiro como lançamento manual (o site não calcula tarifas).
+6. **Comissão do fornecedor:** em Dados do Evento → Camiseta, "Comissão do fornecedor (%)" (padrão 10%) e "Gera comissão" por
+   modelo. Aparece no Financeiro como "Comissão do fornecedor (camisetas)".
+- Sem `config/sicoob.php` o site funciona como antes: inscrição pendente sem prazo e confirmação manual no painel.
+- No painel: "Não paga (expirada)", a forma de pagamento ("Pix Sicoob"), o botão "Consultar agora" e alertas como
+  "paga sem vaga — devolver o dinheiro" e "pagamento em duplicidade — devolver o dinheiro".
+- Testes: `php tests/sicoob_test.php` e `php tests/pagamento_test.php` (usam um Sicoob falso, sem internet; precisam da extensão GD
+  para o QR Code: `php -d extension=gd tests/sicoob_test.php`). No XAMPP local, habilite `extension=gd` no php.ini para o QR aparecer.
 
 ## Onde editar
 - `config/evento.php`: datas, valores, rotas, programação, FAQ, contatos.
@@ -98,6 +104,6 @@ o e-mail de confirmação sai e o valor entra no Financeiro. Quem não paga em *
 ## Etapas
 1. Layout e páginas (feito)
 2. Gravação das inscrições no MySQL (feito)
-3. Pagamento pelo Mercado Pago (Pix e cartão)
+3. Pagamento por Pix pelo Sicoob
 4. Painel administrativo (feito)
 5. E-mail de confirmação, LGPD e testes
