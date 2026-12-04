@@ -8,6 +8,9 @@
     }
     var caixa = modal.querySelector('[role=dialog]');
     var codigo = modal.dataset.codigo;
+    // Endereços da consulta e do "Tentar de novo": a inscrição é o padrão; o pedido da loja informa os dele no modal
+    var urlStatus = modal.dataset.statusUrl || 'pagamento_status.php';
+    var urlPix = modal.dataset.pixUrl || 'pagamento_pix.php';
     var expira = new Date(modal.dataset.expira);
     var ultimoFoco = null;
     var consulta = null;
@@ -110,7 +113,7 @@
             tentar.textContent = 'Gerando…';
             var corpo = new URLSearchParams();
             corpo.set('c', codigo);
-            fetch('pagamento_pix.php', { method: 'POST', body: corpo })
+            fetch(urlPix, { method: 'POST', body: corpo })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     if (d.ok && d.pix) {
@@ -139,7 +142,7 @@
         titulo.focus();
     }
     function consultar() {
-        fetch('pagamento_status.php?c=' + encodeURIComponent(codigo), { cache: 'no-store' })
+        fetch(urlStatus + '?c=' + encodeURIComponent(codigo), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 if (d.status === 'pago') {

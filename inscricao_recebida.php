@@ -133,6 +133,13 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
                 <p><a class="btn btn--ouro btn--pequeno" href="avatar.php">Montar minha foto “Eu vou!”</a></p>
             </div>
 
+            <?php if ($inscricao['status'] !== 'cancelado' && loja_aberta($ev, date('Y-m-d'))): ?>
+            <div class="aviso">
+                <p><strong>Quer outra camiseta?</strong> Visite a loja: camisetas e outros itens oficiais, com pagamento por Pix, até <?= e(data_br((string) $ev['camiseta']['prazo_iso'])) ?>.</p>
+                <p><a class="btn btn--azul btn--pequeno" href="loja.php">Ir para a loja</a></p>
+            </div>
+            <?php endif; ?>
+
             <p><a class="btn btn--azul" href="./">Voltar ao início</a></p>
 
         <?php elseif ($falha): ?>

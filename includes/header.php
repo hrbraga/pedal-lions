@@ -25,6 +25,11 @@ $menu = [
 if (empty($ev['lista_inscritos_publica'])) {
     unset($menu['inscritos']);
 }
+// A loja só entra no menu enquanto está aberta (ligada e dentro do prazo)
+require_once __DIR__ . '/loja.php';
+if (loja_aberta($ev, date('Y-m-d'))) {
+    $menu['loja'] = ['loja.php', 'Loja'];
+}
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
