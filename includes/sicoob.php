@@ -90,6 +90,27 @@ function sicoob_opcoes_curl(array $cfg): array
  */
 function sicoob_token(array $cfg, bool $renovar = false, ?string &$motivo = null): ?string
 {
+    return sicoob_token_pedir($cfg, $renovar, $motivo);
+}
+
+/**
+ * Os campos padrão de erro do OAuth na resposta recusada ("error" e "error_description", ex.: invalid_client),
+ * como " — invalid_client: Invalid client credentials", ou '' se não vierem. Não trazem segredo: são textos fixos
+ * do servidor de autenticação. Só caracteres comuns, no máximo 150.
+ */
+function sicoob_erro_oauth(string $corpo): string
+{
+    $d = json_decode($corpo, true);
+    if (!is_array($d) || !is_string($d['error'] ?? null) || $d['error'] === '') {
+        return '';
+    }
+    $texto = $d['error'] . (is_string($d['error_description'] ?? null) && $d['error_description'] !== '' ? ': ' . $d['error_description'] : '');
+    $texto = preg_replace('/[^\p{L}\p{N} _.,:;()\'\/-]/u', '', $texto) ?? '';
+    return ' — ' . mb_substr($texto, 0, 150);
+}
+
+function sicoob_token_pedir(array $cfg, bool $renovar, ?string &$motivo): ?string
+{
     $motivo = null;
     $arquivo = sicoob_arquivo_token($cfg);
     if (!$renovar && is_file($arquivo)) {
@@ -117,8 +138,9 @@ function sicoob_token(array $cfg, bool $renovar = false, ?string &$motivo = null
         // Só o código HTTP e o erro do cURL (ex.: "could not load PFX certificate"): nada de token, senha ou certificado
         $motivo = $resp === false || $http === 0
             ? 'falha de conexão/certificado: ' . ($erro_curl !== '' ? $erro_curl : 'cURL ' . $errno)
-            : 'HTTP ' . $http;
-        error_log('Pedal Solidário – Sicoob não deu o token (HTTP ' . $http . ', cURL ' . $errno . ': ' . $erro_curl . ')');
+            : 'HTTP ' . $http . sicoob_erro_oauth((string) $resp);
+        error_log('Pedal Solidário – Sicoob não deu o token (HTTP ' . $http . ', cURL ' . $errno . ': ' . $erro_curl . ')'
+            . sicoob_erro_oauth((string) $resp));
         return null;
     }
     $d = json_decode((string) $resp, true);
