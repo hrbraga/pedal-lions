@@ -985,19 +985,22 @@ body.pag-aberto { overflow: hidden; }
 .pag-resumo { display: flex; justify-content: space-between; align-items: baseline; padding: .75rem 1.1rem; background: var(--papel);
     border-bottom: 1px solid var(--linha); color: var(--suave); }
 .pag-resumo b { font-family: var(--fonte-titulo); font-size: 1.7rem; color: var(--azul); }
-.pag-painel { padding: 1rem 1.1rem 1.2rem; }
+.pag-painel { padding: .8rem 1.1rem 1rem; }
 .pag-painel[hidden], .pag-modal [hidden] { display: none; }
-.pag-painel__titulo { margin: 0 0 .7rem; text-align: center; font-family: var(--fonte-titulo); font-size: 1.25rem; color: var(--azul); }
-.pag-qr { display: block; margin: 0 auto .6rem; width: 200px; height: 200px; padding: 6px; border: 1px solid var(--linha); border-radius: 8px;
-    background: var(--branco); image-rendering: pixelated; }
-.pag-prazo { text-align: center; margin: 0 0 .8rem; font-size: .95rem; }
+.pag-painel__titulo { margin: 0 0 .5rem; text-align: center; font-family: var(--fonte-titulo); font-size: 1.25rem; color: var(--azul); }
+/* O QR encolhe com a altura da tela (entre 120 e 200 px) para o modal caber sem rolar */
+.pag-qr { display: block; margin: 0 auto .5rem; width: 200px; height: 200px; padding: 6px; border: 1px solid var(--linha); border-radius: 8px;
+    background: var(--branco); image-rendering: pixelated; box-sizing: border-box; }
+.pag-qr { width: clamp(120px, calc(100vh - 430px), 200px); height: clamp(120px, calc(100vh - 430px), 200px); }
+.pag-qr { width: clamp(120px, calc(100dvh - 430px), 200px); height: clamp(120px, calc(100dvh - 430px), 200px); }
+.pag-prazo { text-align: center; margin: 0 0 .6rem; font-size: .95rem; }
 .pag-prazo b { color: var(--azul); }
 .pag-copia { display: flex; gap: .4rem; }
 .pag-copia input { flex: 1; min-width: 0; font: inherit; font-size: .85rem; padding: .55rem .6rem; border: 1px solid var(--linha);
     border-radius: var(--raio); color: var(--suave); background: var(--papel); }
 .pag-copia .btn { font-size: 1rem; padding: .5rem .9rem; }
-.pag-passos { margin: .8rem 0 0; padding-left: 1.2rem; font-size: .9rem; color: var(--suave); line-height: 1.45; }
-.pag-esperando { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: .8rem 0 0; font-size: .9rem; color: var(--suave); }
+.pag-passos { margin: .6rem 0 0; padding-left: 1.2rem; font-size: .9rem; color: var(--suave); line-height: 1.35; }
+.pag-esperando { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: .5rem 0 0; font-size: .9rem; color: var(--suave); }
 .pag-pulso { width: 9px; height: 9px; border-radius: 50%; background: var(--ouro); animation: pag-pulso 1.2s infinite; }
 @keyframes pag-pulso { 50% { opacity: .25; } }
 .pag-falha { text-align: center; padding: 1rem 0; }
@@ -1014,6 +1017,6 @@ body.pag-aberto { overflow: hidden; }
 .pag-link { display: block; width: 100%; margin-top: .3rem; padding: .6rem; background: none; border: 0; font: inherit; color: var(--suave); cursor: pointer; }
 @media (max-width: 480px) {
     .pag-modal { padding: 0; align-items: stretch; }
-    .pag-modal__caixa { max-width: none; max-height: none; min-height: 100%; border-radius: 0; }
+    .pag-modal__caixa { max-width: none; max-height: 100%; min-height: 100%; border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .pag-pulso { animation: none; } }
