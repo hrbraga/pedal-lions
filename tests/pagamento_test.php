@@ -66,6 +66,9 @@ confere('rótulo: online', pagamento_forma_rotulo('visa', 3, null), 'Cartão vis
 confere('rótulo: nada', pagamento_forma_rotulo(null, null, null), '');
 
 $pdo = db();
+// Como na Hostinger: a collation da conexão difere da dos parâmetros (utf8mb4_general_ci). Comparar um parâmetro com
+// um texto fixo no SQL (ex.: NULLIF(:s, '')) dá erro 1267 lá e aqui também, a partir desta linha.
+$pdo->exec("SET collation_connection = 'utf8mb4_unicode_ci'");
 
 // esquema do pagamento pelo Sicoob: tabela de cobranças e colunas novas da inscrição
 confere('esquema: tabela cobrancas', (bool)$pdo->query("SHOW TABLES LIKE 'cobrancas'")->fetch(), true);

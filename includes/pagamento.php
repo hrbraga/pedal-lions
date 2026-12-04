@@ -239,11 +239,14 @@ function pagamento_gerar_pix_travado(PDO $pdo, array $cfg, int $inscricao_id): ?
 function pagamento_cobranca_registrar(PDO $pdo, string $txid, string $status, array $pix, ?float $valor_pago): void
 {
     $horario = isset($pix[0]['horario']) ? strtotime((string) $pix[0]['horario']) : false;
-    $pdo->prepare("UPDATE cobrancas SET status = COALESCE(NULLIF(:s, ''), status), e2e_id = COALESCE(:e2e, e2e_id),
+    // Status vazio = mantém o atual. Decidido aqui e não com NULLIF(:s, '') no SQL: na Hostinger o parâmetro e o ''
+    // chegam com collations diferentes e o MySQL recusa a comparação (erro 1267, "Illegal mix of collations").
+    $status = mb_substr($status, 0, 40);
+    $pdo->prepare("UPDATE cobrancas SET status = COALESCE(:s, status), e2e_id = COALESCE(:e2e, e2e_id),
                        valor_pago = COALESCE(:vp, valor_pago), pago_em = COALESCE(:pe, pago_em)
                    WHERE txid = :t")
         ->execute([
-            ':s'   => mb_substr($status, 0, 40),
+            ':s'   => $status !== '' ? $status : null,
             ':e2e' => isset($pix[0]['endToEndId']) ? mb_substr((string) $pix[0]['endToEndId'], 0, 40) : null,
             ':vp'  => $valor_pago,
             ':pe'  => $pix ? date('Y-m-d H:i:s', $horario ?: time()) : null,
