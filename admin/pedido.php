@@ -101,8 +101,11 @@ if ($erro_banco): ?>
                 $pix_pago ? 'Este pedido está pago. Cancelar NÃO devolve o dinheiro: a devolução é feita por você, pelo app do banco. Cancelar o pedido mesmo assim?'
                           : 'Cancelar este pedido? O Pix ainda ativo será cancelado.', $p, $voltar_detalhe); ?>
         <?php endif; ?>
-        <?php if (empty($p['pago_em'])): ?>
+        <?php $nao_excluir = pedido_motivo_nao_excluir(db(), $p); ?>
+        <?php if ($nao_excluir === null): ?>
             <?php campo_acao_pedido('excluir', 'Excluir', 'adm-btn--perigo', 'Excluir DEFINITIVAMENTE este pedido? Esta ação não pode ser desfeita.', $p, $voltar_detalhe); ?>
+        <?php else: ?>
+            <small><?= e($nao_excluir) ?></small>
         <?php endif; ?>
     </div>
 

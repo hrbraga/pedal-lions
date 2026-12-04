@@ -151,7 +151,7 @@ foreach (['Olá, João Souza!', 'LABC2345', '1 × Manga curta (M)', 'R$ 130,00',
 }
 contem('pedido pago: bandana sem tamanho', $mp['texto'], 'Bandana (', false);
 contem('pedido pago sem inscrição: não fala do kit da inscrição', $mp['texto'], 'junto com o kit', false);
-$mk = email_pedido_pago_mensagem(['inscricao_id' => 7] + $ped, $ev, $site);
+$mk = email_pedido_pago_mensagem(['inscricao_id' => 7, 'inscricao_status' => 'pago'] + $ped, $ev, $site);
 contem('pedido pago com inscrição: retira junto com o kit', $mk['texto'], 'junto com o kit');
 contem('pedido pago com inscrição: html', $mk['html'], 'junto com o kit');
 contem('pedido pago com inscrição: sem a retirada avulsa', $mk['texto'], 'com documento e o código', false);

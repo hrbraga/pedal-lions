@@ -182,7 +182,7 @@ function fin_balancete(array $manuais, array $automaticos, string $de, string $a
     $todas = [];
     foreach ($automaticos as $a) {
         $todas[] = ['data' => $a['data'], 'tipo' => $a['tipo'], 'rotulo' => $a['rotulo'], 'automatico' => true,
-                    'descricao' => $a['qtd'] . ($a['rotulo'] === 'Loja do evento' ? ($a['qtd'] > 1 ? ' pedidos' : ' pedido') : ($a['qtd'] > 1 ? ' inscrições' : ' inscrição')), 'valor' => (int) $a['valor'],
+                    'descricao' => $a['qtd'] . ($a['rotulo'] === 'Loja do evento' ? ($a['qtd'] > 1 ? ' pedidos' : ' pedido') : ($a['rotulo'] === 'Comissão do fornecedor' ? ($a['qtd'] > 1 ? ' vendas' : ' venda') : ($a['qtd'] > 1 ? ' inscrições' : ' inscrição'))), 'valor' => (int) $a['valor'],
                     'id' => null, 'criado_por' => ''];
     }
     foreach ($manuais as $m) {

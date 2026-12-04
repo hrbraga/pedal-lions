@@ -162,6 +162,7 @@ confere('loja: comissão da inscrição e do pedido somam no mesmo dia', array_v
     ['data' => '2026-12-06', 'tipo' => 'entrada', 'rotulo' => 'Comissão do fornecedor', 'valor' => 2600, 'qtd' => 2]]);
 $bl = fin_balancete([], $loja, '', '');
 confere('loja: balancete descreve pedidos', array_column($bl['linhas'], 'descricao', 'rotulo')['Loja do evento'], '1 pedido');
+confere('loja: comissão do fornecedor descreve vendas', array_column(fin_balancete([], $misto, '', '')['linhas'], 'descricao', 'rotulo')['Comissão do fornecedor'], '2 vendas');
 confere('loja: balancete soma entradas', $bl['total_entradas'], 15300);
 confere('loja: sem pedidos, nada muda', fin_automaticos([], [], []), []);
 confere('loja: Loja do evento depois da comissão no FIN_AUTO', isset(FIN_AUTO['Loja do evento']) && FIN_AUTO['Loja do evento'] === 'entrada', true);

@@ -233,10 +233,10 @@ function email_pedido_itens(array $ped): array
     return $linhas;
 }
 
-/** Onde retirar os itens do pedido: junto com o kit, se o CPF tem inscrição; senão na retirada de kits. */
+/** Onde retirar os itens do pedido: junto com o kit, se o CPF tem inscrição paga ou pendente; senão na retirada de kits. */
 function email_pedido_retirada(array $ped): string
 {
-    return !empty($ped['inscricao_id'])
+    return !empty($ped['inscricao_id']) && in_array($ped['inscricao_status'] ?? '', ['pago', 'pendente'], true)
         ? 'Retire seus itens junto com o kit da sua inscrição.'
         : 'Retire seus itens no dia e local da retirada de kits, com documento e o código do pedido.';
 }
@@ -390,7 +390,7 @@ function email_pedido_instrucoes_mensagem(array $ped, array $ev, string $site, ?
 /** Pedido com 'itens', pelo id, ou null. */
 function email_pedido_carregar(PDO $pdo, int $id): ?array
 {
-    $st = $pdo->prepare('SELECT * FROM pedidos WHERE id = :id');
+    $st = $pdo->prepare('SELECT p.*, i.status AS inscricao_status FROM pedidos p LEFT JOIN inscricoes i ON i.id = p.inscricao_id WHERE p.id = :id');
     $st->execute([':id' => $id]);
     $ped = $st->fetch();
     if (!$ped) {

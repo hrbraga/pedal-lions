@@ -88,10 +88,18 @@ try {
             $erro = pedido_cancelar($pdo, $id, $site, $cfg_email, sicoob_config());
             if ($erro !== null) {
                 flash('erro', $erro);
-            } elseif ($ped['status'] === 'pago') {
-                flash('ok', 'Pedido ' . $ped['codigo'] . ' cancelado. Se o comprador já pagou, devolva o valor pelo app do banco.');
             } else {
-                flash('ok', 'Pedido ' . $ped['codigo'] . ' cancelado.');
+                $st->execute([':id' => $id]);
+                $depois = $st->fetch() ?: [];
+                $aviso = '';
+                if ((string) ($depois['pagamento_alerta'] ?? '') !== (string) $ped['pagamento_alerta'] && (string) ($depois['pagamento_alerta'] ?? '') !== '') {
+                    $aviso = ' Atenção: ' . $depois['pagamento_alerta'] . '.';
+                }
+                if ($ped['status'] === 'pago') {
+                    flash('ok', 'Pedido ' . $ped['codigo'] . ' cancelado. Se o comprador já pagou, devolva o valor pelo app do banco.' . $aviso);
+                } else {
+                    flash('ok', 'Pedido ' . $ped['codigo'] . ' cancelado.' . $aviso);
+                }
             }
             break;
 

@@ -27,7 +27,8 @@ if (empty($ev['lista_inscritos_publica'])) {
 }
 // A loja só entra no menu enquanto está aberta (ligada e dentro do prazo)
 require_once __DIR__ . '/loja.php';
-if (loja_aberta($ev, date('Y-m-d'))) {
+require_once __DIR__ . '/sicoob.php';
+if (loja_aberta($ev, date('Y-m-d')) && sicoob_config()) {
     $menu['loja'] = ['loja.php', 'Loja'];
 }
 ?>

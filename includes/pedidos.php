@@ -178,7 +178,7 @@ function pedido_por_codigo(PDO $pdo, string $codigo): ?array
     if (!preg_match('/^L[A-Z0-9]{7}$/', $codigo)) {
         return null;
     }
-    $st = $pdo->prepare('SELECT * FROM pedidos WHERE codigo = :c');
+    $st = $pdo->prepare('SELECT p.*, i.status AS inscricao_status FROM pedidos p LEFT JOIN inscricoes i ON i.id = p.inscricao_id WHERE p.codigo = :c');
     $st->execute([':c' => $codigo]);
     $ped = $st->fetch();
     if (!$ped) {

@@ -23,6 +23,7 @@ $pendentes = 0;
 $erro_banco = null;
 try {
     $pdo = db();
+    pedidos_expirar($pdo);
     $inscricoes = loja_inscricoes_pagas($pdo);
     $pedidos = loja_pedidos_pagos($pdo);
     $itens = [];

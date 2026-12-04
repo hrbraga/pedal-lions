@@ -6,6 +6,7 @@
 require_once __DIR__ . '/../includes/funcoes.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/pedidos.php';
+require_once __DIR__ . '/../includes/email_pagamento.php';
 require_once __DIR__ . '/mp_falso_util.php';
 
 const PORTA_SICOOB = 25276; // Sicoob falso
@@ -241,6 +242,13 @@ try {
     $iid = (int) $pdo->lastInsertId();
     $r2 = pedido_criar($pdo, $d, $linhas, $ev, $IP);
     confere('inscrição ativa: liga inscricao_id', (int) linha_pedido((int) $r2['id'])['inscricao_id'], $iid);
+    $pc = pedido_por_codigo($pdo, $r2['codigo']);
+    confere('retirada: inscrição pendente expõe status e fala do kit', [$pc['inscricao_status'], str_contains(email_pedido_retirada($pc), 'junto com o kit')], ['pendente', true]);
+    $pdo->prepare("UPDATE inscricoes SET status = 'cancelado' WHERE id = :i")->execute([':i' => $iid]);
+    $pc = pedido_por_codigo($pdo, $r2['codigo']);
+    confere('retirada: inscrição cancelada volta ao texto sem inscrição', [$pc['inscricao_status'], str_contains(email_pedido_retirada($pc), 'dia e local da retirada de kits')], ['cancelado', true]);
+    $ec = email_pedido_carregar($pdo, (int) $r2['id']);
+    confere('retirada: e-mail carrega o status e usa o texto sem inscrição', [$ec['inscricao_status'], str_contains(email_pedido_retirada($ec), 'junto com o kit')], ['cancelado', false]);
 
     // 3 pendentes por CPF
     $d = dados();

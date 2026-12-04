@@ -20,6 +20,7 @@ $erro_banco = null;
 
 try {
     $pdo = db();
+    pedidos_expirar($pdo);
     foreach ($pdo->query('SELECT status, COUNT(*) AS n, COALESCE(SUM(valor_total), 0) AS valor FROM pedidos GROUP BY status') as $r) {
         $resumo[$r['status']] = ['n' => (int) $r['n'], 'valor' => (float) $r['valor']];
     }
