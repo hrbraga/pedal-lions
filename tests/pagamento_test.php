@@ -655,7 +655,7 @@ try {
     $p34 = insc_teste(['cpf' => '90000000054', 'status' => 'pago']);
     $pdo->prepare("INSERT INTO pagamentos (inscricao_id, mp_id, metodo, status, valor) VALUES (:id, 'TSTPG-MP-1', 'pix', 'approved', 130.00)")->execute([':id' => $p34]);
     confere('excluir inscrição com pagamento do Mercado Pago (histórico) é recusado', is_string(pagamento_motivo_nao_excluir($pdo, linha($p34))), true);
-    // Expirada com Pix vencido há pouco e ainda ATIVO: só depois de conferir no Sicoob (passado o vencimento) ou de 48 h
+    // Expirada com Pix vencido há pouco e ainda ATIVO: só depois de 48 h (uma consulta, que pode ter falhado, não libera)
     $p35 = insc_teste(['cpf' => '90000000056'], 'NOW() + INTERVAL 1 HOUR');
     $t35 = gerar($p35);
     $pdo->exec("UPDATE inscricoes SET expira_em = NOW() - INTERVAL 10 MINUTE WHERE id = $p35");
@@ -666,7 +666,7 @@ try {
     $pdo->exec("UPDATE cobrancas SET consultado_em = expira_em + INTERVAL 1 MINUTE WHERE txid = '$t35'");
     confere('excluir: conferido logo no vencimento ainda é recusado', is_string(pagamento_motivo_nao_excluir($pdo, linha($p35))), true);
     $pdo->exec("UPDATE cobrancas SET consultado_em = NOW() WHERE txid = '$t35'");
-    confere('excluir: conferido no Sicoob depois do vencimento pode', pagamento_motivo_nao_excluir($pdo, linha($p35)), null);
+    confere('excluir: consultado depois do vencimento (a consulta pode ter falhado) ainda é recusado', is_string(pagamento_motivo_nao_excluir($pdo, linha($p35))), true);
     $pdo->exec("UPDATE cobrancas SET expira_em = NOW() - INTERVAL 49 HOUR, consultado_em = NULL WHERE txid = '$t35'");
     confere('excluir: Pix vencido há mais de 48 h pode', pagamento_motivo_nao_excluir($pdo, linha($p35)), null);
     // ---- Páginas públicas, com o site de pé (php -S) e o Sicoob falso ----

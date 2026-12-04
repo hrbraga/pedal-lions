@@ -30,7 +30,7 @@ function pagamento_tem_vaga(PDO $pdo, int $vagas, string $mod = 'bike'): bool
 
 /**
  * Por que esta inscrição não pode ser excluída (null = pode): ainda dentro do prazo do Pix (o atleta pode pagar
- * pelo QR-Code do e-mail), Pix vencido há menos de 48 h ainda ATIVO e não conferido depois do vencimento (o Sicoob
+ * pelo QR-Code do e-mail), Pix vencido há menos de 48 h ainda ATIVO (o Sicoob
  * pode ter recebido no último segundo) ou já tem pagamento registrado (Pix pago no Sicoob ou histórico do Mercado Pago).
  * Excluir faria o dinheiro chegar sem dono.
  */
@@ -50,16 +50,15 @@ function pagamento_motivo_nao_excluir(PDO $pdo, array $insc): ?string
         return 'Esta inscrição ainda pode ser paga pelo Pix até ' . date('d/m \à\s H\hi', strtotime((string) $insc['expira_em']))
             . '. Use Cancelar ou aguarde o prazo.';
     }
-    // Pix vencido há menos de 48 h e ainda não conferido depois do vencimento: um Pix pago no último segundo só aparece
-    // na próxima consulta (o Sicoob não avisa). Depois de uma consulta passados 2 min do vencimento (cron ou "Consultar
-    // agora") a cobrança que continua ATIVA não recebe mais nada.
+    // Pix ainda ATIVO vencido há menos de 48 h: um Pix pago no último segundo só aparece numa consulta (o Sicoob não
+    // avisa), e a tarefa agendada só procura cobranças de inscrições que existem. Uma consulta que falhou não prova nada,
+    // por isso não há atalho: espera as 48 h (ou "Consultar agora" encontra o pagamento e a cobrança deixa de ser ATIVA).
     $st = $pdo->prepare("SELECT COUNT(*) FROM cobrancas WHERE origem = 'inscricao' AND ref_id = :id AND status = 'ATIVA'
-                           AND (expira_em IS NULL OR (expira_em > NOW() - INTERVAL 48 HOUR
-                                AND (consultado_em IS NULL OR consultado_em < expira_em + INTERVAL 2 MINUTE)))");
+                           AND (expira_em IS NULL OR expira_em > NOW() - INTERVAL 48 HOUR)");
     $st->execute([':id' => (int) $insc['id']]);
     if ((int) $st->fetchColumn() > 0) {
-        return 'Esta inscrição tem Pix do Sicoob vencido há pouco e ainda não conferido. Use "Consultar agora" '
-            . '(ou aguarde a tarefa agendada) antes de excluir.';
+        return 'Esta inscrição tem Pix do Sicoob vencido há menos de 48 h, que ainda pode ter sido pago no último minuto. '
+            . 'Use "Consultar agora" para conferir e Cancelar em vez de excluir.';
     }
     return null;
 }
