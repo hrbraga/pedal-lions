@@ -73,6 +73,9 @@ return [
         'tabela'     => 'tabela-tamanhos.png',
     ],
 
+    // Loja do evento (camisetas avulsas e outros produtos); os produtos são cadastrados em Dados do Evento
+    'loja' => ['ativa' => false, 'produtos' => []],
+
     // Modalidades e valores
     'categorias' => [
         [

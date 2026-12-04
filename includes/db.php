@@ -225,6 +225,48 @@ function esquema_atualizar(PDO $pdo): void
             // só ao criar a coluna: inscrições antigas recebem 10% da camiseta
             $pdo->exec("UPDATE inscricoes SET valor_comissao = ROUND(valor_camiseta * 0.10, 2) WHERE valor_camiseta > 0");
         }
+        // Loja do evento: pedidos e seus itens (camisetas avulsas e produtos)
+        if (!$pdo->query("SHOW TABLES LIKE 'pedidos'")->fetch()) {
+            $pdo->exec("CREATE TABLE pedidos (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                codigo CHAR(8) NOT NULL UNIQUE,
+                nome VARCHAR(200) NOT NULL,
+                cpf CHAR(11) NOT NULL,
+                email VARCHAR(200) NOT NULL,
+                whatsapp VARCHAR(20) NOT NULL DEFAULT '',
+                inscricao_id INT UNSIGNED NULL,
+                valor_total DECIMAL(8,2) NOT NULL,
+                valor_comissao DECIMAL(8,2) NOT NULL DEFAULT 0,
+                status VARCHAR(12) NOT NULL DEFAULT 'pendente',
+                expira_em DATETIME NULL,
+                pago_em DATETIME NULL,
+                pagamento_txid VARCHAR(35) NULL,
+                pagamento_forma VARCHAR(30) NULL,
+                pagamento_alerta VARCHAR(255) NULL,
+                email_pago_em DATETIME NULL,
+                email_pago_erro VARCHAR(255) NULL,
+                ip VARCHAR(45) NOT NULL DEFAULT '',
+                criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_cpf (cpf),
+                INDEX idx_status (status),
+                INDEX idx_inscricao (inscricao_id)
+            ) ENGINE=InnoDB");
+        }
+        if (!$pdo->query("SHOW TABLES LIKE 'pedido_itens'")->fetch()) {
+            $pdo->exec("CREATE TABLE pedido_itens (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                pedido_id INT UNSIGNED NOT NULL,
+                tipo VARCHAR(10) NOT NULL,
+                slug VARCHAR(60) NOT NULL,
+                nome VARCHAR(120) NOT NULL,
+                tamanho VARCHAR(4) NOT NULL DEFAULT '',
+                qtd SMALLINT UNSIGNED NOT NULL,
+                valor_unit DECIMAL(8,2) NOT NULL,
+                comissao_unit DECIMAL(8,2) NOT NULL DEFAULT 0,
+                INDEX idx_pedido (pedido_id)
+            ) ENGINE=InnoDB");
+        }
     } catch (PDOException $e) {
         error_log('Pedal Solidário – atualização do esquema: ' . $e->getMessage());
     }
