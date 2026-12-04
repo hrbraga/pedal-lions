@@ -1,7 +1,7 @@
 <?php
 /**
- * Tarefa agendada: confere no Sicoob os Pix das inscrições ainda não confirmados, mesmo com a página
- * de pagamento fechada (o Sicoob não avisa o site; a confirmação é por consulta).
+ * Tarefa agendada: confere no Sicoob os Pix das inscrições e dos pedidos da loja ainda não confirmados, mesmo com a
+ * página de pagamento fechada (o Sicoob não avisa o site; a confirmação é por consulta). Antes, expira os pedidos vencidos.
  * Consulta cada cobrança ATIVA e as inscrições expiradas nas últimas 48 h (Pix pago no último minuto),
  * respeitando o intervalo de 10 s por cobrança. Imprime uma linha: "consultadas N, pagas M".
  *
@@ -19,6 +19,7 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/inscricoes.php';
 require_once __DIR__ . '/../includes/pagamento.php';
 require_once __DIR__ . '/../includes/email_pagamento.php';
+require_once __DIR__ . '/../includes/pedidos.php';
 
 $cfg = sicoob_config();
 if ($cfg === null) {
@@ -38,6 +39,12 @@ try {
         exit(0);
     }
     try {
+        // Pedidos da loja vencidos viram expirados (as inscrições já expiram ao abrir o banco, em db())
+        try {
+            pedidos_expirar($pdo);
+        } catch (Throwable $e) {
+            error_log('Pedal Solidário – expiração dos pedidos: ' . $e->getMessage());
+        }
         $r = pagamento_consultar_pendentes($pdo, $cfg, vagas_por_modalidade(evento()), $cfg['site'], email_config());
     } finally {
         $pdo->query("SELECT RELEASE_LOCK('pedal_solidario_cron_pix')");

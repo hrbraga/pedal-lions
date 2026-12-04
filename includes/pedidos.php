@@ -1,7 +1,8 @@
 <?php
 /**
- * Pedidos da loja do evento: criar o pedido pendente e gerar o Pix do Sicoob (mesmo modelo da inscrição).
- * Toda consulta de pedido parte de `pedidos` e junta `cobrancas` (origem 'pedido'), nunca o contrário.
+ * Pedidos da loja do evento: criar o pedido pendente, gerar o Pix do Sicoob e confirmar o pagamento (mesmo modelo
+ * da inscrição, sem vagas). Toda consulta de pedido parte de `pedidos` e junta `cobrancas` (origem 'pedido'), nunca
+ * o contrário: cobranças antigas com ref_id = 0 (Pix de teste) ficam de fora de tudo.
  */
 require_once __DIR__ . '/funcoes.php';
 require_once __DIR__ . '/loja.php';
@@ -43,7 +44,8 @@ function pedido_criar(PDO $pdo, array $dados, array $linhas, array $ev, string $
         return ['erro' => $carrinho['erro']];
     }
 
-    $st = $pdo->prepare("SELECT COUNT(*) FROM pedidos WHERE cpf = :cpf AND status = 'pendente'");
+    // Só os que ainda podem ser pagos: pendente com o prazo vencido (o cron ainda não marcou expirado) não conta
+    $st = $pdo->prepare("SELECT COUNT(*) FROM pedidos WHERE cpf = :cpf AND status = 'pendente' AND expira_em > NOW()");
     $st->execute([':cpf' => $cpf]);
     if ((int) $st->fetchColumn() >= PEDIDO_MAX_PENDENTES_CPF) {
         return ['erro' => 'Este CPF já tem pedidos aguardando pagamento. Pague ou aguarde o prazo deles para fazer outro.'];
@@ -192,4 +194,221 @@ function pedido_por_codigo(PDO $pdo, string $codigo): ?array
 function pedidos_expirar(PDO $pdo): int
 {
     return $pdo->exec("UPDATE pedidos SET status = 'expirado' WHERE status = 'pendente' AND expira_em IS NOT NULL AND expira_em <= NOW()");
+}
+
+/** Acrescenta um destaque ao pedido para o painel (" · " entre eles), sem repetir o mesmo texto. */
+function pedido_alertar(PDO $pdo, int $id, string $texto): void
+{
+    $st = $pdo->prepare('SELECT pagamento_alerta FROM pedidos WHERE id = :id');
+    $st->execute([':id' => $id]);
+    $atual = (string) $st->fetchColumn();
+    if ($atual !== '' && str_contains($atual, $texto)) {
+        return;
+    }
+    $novo = mb_substr($atual === '' ? $texto : $atual . ' · ' . $texto, 0, 255);
+    $pdo->prepare('UPDATE pedidos SET pagamento_alerta = :a WHERE id = :id')->execute([':a' => $novo, ':id' => $id]);
+}
+
+/** O prazo do fornecedor (fim do dia de camiseta.prazo_iso) já passou? Sem prazo = não. */
+function pedido_depois_prazo_fornecedor(array $ev): bool
+{
+    $prazo = (string) ($ev['camiseta']['prazo_iso'] ?? '');
+    return $prazo !== '' && date('Y-m-d') > $prazo;
+}
+
+/**
+ * Aplica uma cobrança de pedido como a API do Sicoob a descreve (txid, status, pix[]; quem chama já consultou a API).
+ * O pedido é achado partindo de `pedidos` (cobrança sem pedido, como ref_id = 0, devolve 'desconhecido').
+ * Devolve: pago, pago_atrasado, duplicidade, vinculado, repetido, estornado, valor_divergente, atualizado ou desconhecido.
+ * Mesmas regras de dinheiro da inscrição, sem vagas: a linha do pedido é travada (FOR UPDATE) e o status CONCLUIDA só
+ * é gravado na mesma transação que decide o destino do dinheiro; se algo falhar antes, a cobrança continua ATIVA e a
+ * próxima consulta tenta de novo. Expirado que recebe o Pix vira pago com alerta ("pago depois do prazo"); confirmado
+ * depois do prazo do fornecedor (camiseta.prazo_iso), o alerta diz isso. Cancelado que recebe Pix: alerta, não muda.
+ * Ao virar pago, o pedido liga de novo à inscrição ativa do CPF (a pessoa pode ter se inscrito depois).
+ * $ev = evento() se null. Lança só se o banco falhar.
+ */
+function pedido_cobranca_aplicar(PDO $pdo, array $cob, string $site, ?array $cfg_email, ?array $ev = null): string
+{
+    require_once __DIR__ . '/email_pagamento.php';
+    $txid = (string) ($cob['txid'] ?? '');
+    if ($txid === '') {
+        return 'desconhecido';
+    }
+    $st = $pdo->prepare("SELECT p.id, p.status, p.valor_total, p.pagamento_txid FROM pedidos p
+                         JOIN cobrancas c ON c.origem = 'pedido' AND c.ref_id = p.id
+                         WHERE c.txid = :t");
+    $st->execute([':t' => $txid]);
+    $ped = $st->fetch();
+    if (!$ped) {
+        return 'desconhecido';
+    }
+    $id     = (int) $ped['id'];
+    $status = (string) ($cob['status'] ?? '');
+    $pix    = array_values(array_filter((array) ($cob['pix'] ?? []), 'is_array'));
+    $valor_pago = null;
+    if ($pix) {
+        $valor_pago = 0.0;
+        foreach ($pix as $p) {
+            $valor_pago += (float) ($p['valor'] ?? 0);
+        }
+        $valor_pago = round($valor_pago, 2);
+    }
+
+    $devolvido = false;
+    foreach ($pix as $p) {
+        foreach ((array) ($p['devolucoes'] ?? []) as $d) {
+            $devolvido = $devolvido || (is_array($d) && ($d['status'] ?? '') === 'DEVOLVIDO');
+        }
+    }
+    if ($devolvido) {
+        $resultado = 'atualizado';
+        if ((string) $ped['pagamento_txid'] === $txid) {
+            pedido_alertar($pdo, $id, 'estornado no Sicoob');
+            $resultado = 'estornado';
+        }
+        pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
+        return $resultado;
+    }
+    if ($status !== 'CONCLUIDA') {
+        pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
+        return 'atualizado';
+    }
+    if (abs((float) $valor_pago - (float) $ped['valor_total']) > 0.004) {
+        error_log('Pedal Solidário – cobrança ' . $txid . ' do pedido paga com valor ' . ($valor_pago ?? '?') . ' diferente do total ' . $ped['valor_total']);
+        pedido_alertar($pdo, $id, 'pagamento com valor diferente — conferir no Sicoob (' . $txid . ')'); // alerta antes de marcar paga
+        pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
+        return 'valor_divergente';
+    }
+
+    $ev = $ev ?? evento();
+    $resultado = 'repetido';
+    $atual = [];
+    try {
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('SELECT status, cpf, pagamento_txid, pagamento_forma, pagamento_alerta, email_pago_em FROM pedidos WHERE id = :id FOR UPDATE');
+        $st->execute([':id' => $id]);
+        $atual = $st->fetch();
+        if (!$atual) {
+            throw new RuntimeException('pedido ' . $id . ' sumiu durante a confirmação'); // a cobrança continua como estava
+        }
+        if ((string) $atual['pagamento_txid'] === $txid) {
+            $resultado = 'repetido';
+        } elseif (in_array($atual['status'], ['pendente', 'expirado'], true)) {
+            // O dinheiro entrou: vira pago de qualquer jeito; liga à inscrição ativa do CPF de agora (ou a nenhuma)
+            $insc = pagamento_cpf_ativo($pdo, (string) $atual['cpf']);
+            $pdo->prepare("UPDATE pedidos SET status = 'pago', pago_em = NOW(), pagamento_txid = :t, inscricao_id = :i WHERE id = :id")
+                ->execute([':t' => $txid, ':i' => $insc ? (int) $insc['id'] : null, ':id' => $id]);
+            $atrasado   = $atual['status'] === 'expirado';
+            $fornecedor = pedido_depois_prazo_fornecedor($ev);
+            if ($atrasado && $fornecedor) {
+                pedido_alertar($pdo, $id, 'pago depois do prazo e depois do prazo do fornecedor — incluir no pedido ao fornecedor ou devolver o Pix');
+            } elseif ($fornecedor) {
+                pedido_alertar($pdo, $id, 'pago depois do prazo do fornecedor — incluir no pedido ao fornecedor ou devolver o Pix');
+            } elseif ($atrasado) {
+                pedido_alertar($pdo, $id, 'pago depois do prazo');
+            }
+            $resultado = $atrasado ? 'pago_atrasado' : 'pago';
+        } elseif ($atual['status'] === 'pago' && (string) $atual['pagamento_txid'] === '' && $atual['pagamento_forma'] === 'pix_sicoob') {
+            // Pago à mão como "Pix Sicoob": é esta a cobrança, não uma duplicidade (some o alerta de duplicidade dela)
+            $pdo->prepare('UPDATE pedidos SET pagamento_txid = :t, pagamento_alerta = :a WHERE id = :id')
+                ->execute([':t' => $txid, ':a' => pagamento_alerta_sem_duplicidade($atual['pagamento_alerta'], $txid), ':id' => $id]);
+            $resultado = 'vinculado';
+        } elseif ($atual['status'] === 'cancelado') {
+            pedido_alertar($pdo, $id, 'Pix pago em pedido cancelado — devolver o dinheiro (Sicoob ' . $txid . ')');
+            $resultado = 'duplicidade';
+        } else {
+            pedido_alertar($pdo, $id, 'pagamento em duplicidade — devolver o dinheiro (Sicoob ' . $txid . ')');
+            $resultado = 'duplicidade';
+        }
+        // CONCLUIDA junto com a decisão: ou as duas coisas ficam gravadas, ou nenhuma (e a cobrança volta a ser consultada)
+        pagamento_cobranca_registrar($pdo, $txid, $status, $pix, $valor_pago);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    if (in_array($resultado, ['pago', 'pago_atrasado'], true)) {
+        pedido_cancelar_pix_pendentes($pdo, sicoob_config(), $id, $txid, $site, $cfg_email, $ev); // o QR antigo não pode ser pago de novo
+        if (empty($atual['email_pago_em'])) {
+            email_pedido_pago_enviar($pdo, $id, $site, $cfg_email, $ev); // falha fica em email_pago_erro; o pagamento continua confirmado
+        }
+    }
+    return $resultado;
+}
+
+/**
+ * Cancela no Sicoob as cobranças ainda ATIVAS do pedido (já pago ou cancelado), para o comprador não pagar duas vezes.
+ * Se o Sicoob recusar porque a cobrança acabou de ser paga, consulta e aplica (vira pago ou alerta de duplicidade) com
+ * $site, $cfg_email e $ev de quem chamou (null = os do pedido atual, de config/email.php e do evento).
+ * Devolve quantas cancelou; nunca lança.
+ */
+function pedido_cancelar_pix_pendentes(PDO $pdo, ?array $cfg, int $pedido_id, string $exceto_txid = '',
+                                       ?string $site = null, ?array $cfg_email = null, ?array $ev = null): int
+{
+    if (!$cfg) {
+        return 0;
+    }
+    $cancelados = 0;
+    try {
+        $st = $pdo->prepare("SELECT c.txid FROM pedidos p JOIN cobrancas c ON c.origem = 'pedido' AND c.ref_id = p.id
+                             WHERE p.id = :id AND c.status = 'ATIVA' AND c.txid <> :exceto ORDER BY c.id");
+        $st->execute([':id' => $pedido_id, ':exceto' => $exceto_txid]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $txid) {
+            $txid = (string) $txid;
+            $r = sicoob_cancelar_cob($cfg, $txid);
+            $novo = (string) ($r['dados']['status'] ?? '');
+            if ($r['http'] === 200 && str_starts_with($novo, 'REMOVIDA')) {
+                $pdo->prepare('UPDATE cobrancas SET status = :s WHERE txid = :t')->execute([':s' => mb_substr($novo, 0, 40), ':t' => $txid]);
+                $cancelados++;
+                continue;
+            }
+            // Não cancelou: pode ter sido paga agora há pouco. Pergunta ao Sicoob e aplica o que ele disser.
+            $c = sicoob_consultar_cob($cfg, $txid);
+            if ($c['http'] === 200 && is_array($c['dados'])) {
+                require_once __DIR__ . '/email_pagamento.php';
+                pedido_cobranca_aplicar($pdo, ['txid' => $txid] + $c['dados'], $site ?? email_site_base($_SERVER),
+                                        $cfg_email ?? email_config(), $ev);
+            } else {
+                error_log('Pedal Solidário – Pix ' . $txid . ' do pedido não cancelado: ' . ($r['erro'] ?? $c['erro'] ?? 'resposta inesperada'));
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('Pedal Solidário – cancelar Pix pendentes do pedido ' . $pedido_id . ': ' . $e->getMessage());
+    }
+    return $cancelados;
+}
+
+/**
+ * A página do pedido (e o "Consultar agora" do painel) consulta no Sicoob as cobranças do pedido, cada uma no máximo a
+ * cada 10 s, e aplica o resultado (mesmas regras de pagamento_consultar):
+ * - pendente ou expirado, ou pago à mão como "Pix Sicoob" ainda sem cobrança ligada: as ATIVAS e as CONCLUIDAS;
+ * - outros (pago, cancelado): só as ATIVAS que sobraram, para um Pix pago depois virar alerta.
+ * Devolve quantas o Sicoob respondeu. Em $resumo: ['consultadas','recentes','falhas'].
+ */
+function pedido_consultar(PDO $pdo, array $cfg, array $pedido, string $site, ?array $cfg_email, ?array &$resumo = null): int
+{
+    $status = (string) ($pedido['status'] ?? '');
+    $pix_manual = $status === 'pago' && (string) ($pedido['pagamento_txid'] ?? '') === ''
+                  && ($pedido['pagamento_forma'] ?? '') === 'pix_sicoob';
+    $com_concluidas = $pix_manual || in_array($status, ['pendente', 'expirado'], true);
+    $st = $pdo->prepare("SELECT c.txid FROM pedidos p JOIN cobrancas c ON c.origem = 'pedido' AND c.ref_id = p.id
+                         WHERE p.id = :id AND (c.status = 'ATIVA' OR (:concl = 1 AND c.status = 'CONCLUIDA'))
+                         ORDER BY c.id");
+    $st->execute([':id' => (int) ($pedido['id'] ?? 0), ':concl' => $com_concluidas ? 1 : 0]);
+    $resumo = ['consultadas' => 0, 'recentes' => 0, 'falhas' => 0];
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $txid) {
+        $motivo = null;
+        $r = pagamento_consultar_cobranca($pdo, $cfg, (string) $txid, [], $site, $cfg_email, $motivo);
+        if ($r !== null) {
+            $resumo['consultadas']++;
+        } elseif ($motivo === 'recente') {
+            $resumo['recentes']++;
+        } else {
+            $resumo['falhas']++;
+        }
+    }
+    return $resumo['consultadas'];
 }

@@ -256,7 +256,8 @@ function pagamento_cobranca_registrar(PDO $pdo, string $txid, string $status, ar
 
 /**
  * Aplica uma cobrança como a API do Sicoob a descreve (txid, status, pix[]; quem chama já consultou a API).
- * A inscrição é achada pela linha de cobrancas (origem 'inscricao'); txid desconhecido ou de pedido da loja não mexe em inscrição.
+ * A inscrição é achada pela linha de cobrancas (origem 'inscricao'); txid desconhecido não mexe em nada. Cobrança de
+ * pedido da loja vai para pedido_cobranca_aplicar (includes/pedidos.php) e nunca mexe em inscrição.
  * Devolve: pago, pago_atrasado, sem_vaga, duplicidade, vinculado, repetido, estornado, valor_divergente, desconhecido ou atualizado.
  * $vagas = limite de cada modalidade, de vagas_por_modalidade() (ausente ou 0 = sem limite). Lança só se o banco falhar
  * ou a trava de vagas não vier.
@@ -269,11 +270,22 @@ function pagamento_cobranca_aplicar(PDO $pdo, array $cob, array $vagas, string $
 {
     require_once __DIR__ . '/email_pagamento.php';
     $txid = (string) ($cob['txid'] ?? '');
-    $st = $pdo->prepare("SELECT c.origem, i.id, i.status, i.valor_total, i.pagamento_txid FROM cobrancas c
+    $st = $pdo->prepare("SELECT c.origem, c.ref_id, i.id, i.status, i.valor_total, i.pagamento_txid FROM cobrancas c
                          LEFT JOIN inscricoes i ON c.origem = 'inscricao' AND i.id = c.ref_id
                          WHERE c.txid = :t");
     $st->execute([':t' => $txid]);
     $insc = $txid !== '' ? $st->fetch() : false;
+    if ($insc && $insc['origem'] === 'pedido') {
+        // Pedido da loja: regras próprias em includes/pedidos.php. Sem pedido (ref_id 0 = Pix de teste antigo, ou
+        // pedido que não existe) a cobrança é ignorada, sem log de erro.
+        if ((int) $insc['ref_id'] <= 0) {
+            return 'desconhecido';
+        }
+        require_once __DIR__ . '/pedidos.php';
+        $st = $pdo->prepare('SELECT COUNT(*) FROM pedidos WHERE id = :id');
+        $st->execute([':id' => (int) $insc['ref_id']]);
+        return (int) $st->fetchColumn() > 0 ? pedido_cobranca_aplicar($pdo, $cob, $site, $cfg_email) : 'desconhecido';
+    }
     if (!$insc || $insc['origem'] !== 'inscricao' || $insc['id'] === null) {
         error_log('Pedal Solidário – cobrança ' . $txid . ' do Sicoob sem inscrição conhecida');
         return 'desconhecido';
@@ -493,7 +505,9 @@ function pagamento_consultar(PDO $pdo, array $cfg, array $insc, array $vagas, st
  * ATIVA (vencida há no máximo 48 h) e as ATIVAS/CONCLUIDAS ainda não aplicadas de inscrições pendentes ou expiradas
  * nas últimas 48 h (a CONCLUIDA que já quitou a inscrição fica de fora: reaberta no painel, ela seria consultada
  * para sempre). Cada uma passa pelo mesmo limite de 10 s. Um erro numa cobrança não para as outras.
- * Devolve ['consultadas' => quantas o Sicoob respondeu (e foram aplicadas), 'pagas' => quantas inscrições viraram pagas].
+ * Depois, pela mesma regra, as cobranças dos pedidos da loja (partindo de `pedidos`: cobrança sem pedido, como
+ * ref_id = 0, nem é lida).
+ * Devolve ['consultadas' => quantas o Sicoob respondeu (e foram aplicadas), 'pagas' => quantas inscrições e pedidos viraram pagos].
  */
 function pagamento_consultar_pendentes(PDO $pdo, array $cfg, array $vagas, string $site, ?array $cfg_email): array
 {
@@ -504,8 +518,20 @@ function pagamento_consultar_pendentes(PDO $pdo, array $cfg, array $vagas, strin
                               AND (i.status = 'pendente'
                               OR (i.status = 'expirado' AND i.expira_em > NOW() - INTERVAL 48 HOUR))))
                        ORDER BY c.id");
+    $txids = $st->fetchAll(PDO::FETCH_COLUMN);
+    try { // um problema nos pedidos (ex.: tabela ainda não criada) não pode parar a confirmação das inscrições
+        $st = $pdo->query("SELECT c.txid FROM pedidos p JOIN cobrancas c ON c.origem = 'pedido' AND c.ref_id = p.id
+                           WHERE (c.status = 'ATIVA' AND (c.expira_em IS NULL OR c.expira_em > NOW() - INTERVAL 48 HOUR))
+                              OR ((c.status = 'ATIVA' OR (c.status = 'CONCLUIDA' AND NOT (c.txid <=> p.pagamento_txid)))
+                                  AND (p.status = 'pendente'
+                                  OR (p.status = 'expirado' AND p.expira_em > NOW() - INTERVAL 48 HOUR)))
+                           ORDER BY c.id");
+        $txids = array_merge($txids, $st->fetchAll(PDO::FETCH_COLUMN));
+    } catch (PDOException $e) {
+        error_log('Pedal Solidário – cron: cobranças dos pedidos: ' . $e->getMessage());
+    }
     $res = ['consultadas' => 0, 'pagas' => 0];
-    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $txid) {
+    foreach ($txids as $txid) {
         try {
             $r = pagamento_consultar_cobranca($pdo, $cfg, (string) $txid, $vagas, $site, $cfg_email);
         } catch (Throwable $e) {

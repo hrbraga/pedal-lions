@@ -12,6 +12,7 @@ require_once __DIR__ . '/../includes/cupons.php';
 require_once __DIR__ . '/../includes/pagamento.php';
 require_once __DIR__ . '/../includes/sicoob.php';
 require_once __DIR__ . '/../includes/email_pagamento.php';
+require_once __DIR__ . '/../includes/pedidos.php';
 require_once __DIR__ . '/mp_falso_util.php';
 
 const PORTA_SICOOB = 25266; // Sicoob falso
@@ -115,6 +116,24 @@ function limpar(): void
     $pdo->exec("DELETE FROM cobrancas WHERE txid LIKE 'TSTPG%'");
     $pdo->exec("DELETE FROM inscricoes WHERE codigo LIKE 'TSTPG%' OR codigo = '" . COD_PAGINA . "'");
     $pdo->exec("DELETE FROM cupons WHERE codigo = 'TSTPGCUPOM'");
+    $pdo->exec("DELETE c FROM cobrancas c JOIN pedidos p ON c.origem = 'pedido' AND c.ref_id = p.id WHERE p.nome LIKE 'Teste Pagamento Pedido%'");
+    $pdo->exec("DELETE FROM pedidos WHERE nome LIKE 'Teste Pagamento Pedido%'");
+}
+/** Pedido da loja de teste (pendente, R$ 50,00, sem itens). $expira: expressão SQL. */
+function pedido_teste(string $expira): int
+{
+    global $pdo, $seq;
+    $seq++;
+    $pdo->exec("INSERT INTO pedidos (codigo, nome, cpf, email, valor_total, status, expira_em)
+                VALUES ('" . sprintf('LT%06d', $seq) . "', 'Teste Pagamento Pedido $seq', '" . sprintf('910000%05d', $seq) . "', 'p@t.test', 50.00, 'pendente', $expira)");
+    return (int) $pdo->lastInsertId();
+}
+function pedido_linha(int $id): array
+{
+    global $pdo;
+    $st = $pdo->prepare('SELECT * FROM pedidos WHERE id = :id');
+    $st->execute([':id' => $id]);
+    return $st->fetch() ?: [];
 }
 /** Estado do Sicoob falso: ['cobrancas' => [...], 'pedidos' => [...]]. */
 function sic_estado(): array
@@ -404,9 +423,13 @@ try {
 
     // txid desconhecido ou de um pedido da loja: não mexe em inscrição
     confere('aplicar: txid desconhecido', pagamento_cobranca_aplicar($pdo, ['txid' => 'NAOEXISTE123', 'status' => 'CONCLUIDA', 'pix' => [['valor' => '130.00']]], [], $site, null), 'desconhecido');
-    $pdo->prepare("INSERT INTO cobrancas (txid, origem, ref_id, valor, status) VALUES ('TSTPGPEDIDO0001', 'pedido', :id, 130.00, 'ATIVA')")->execute([':id' => $p8]);
-    confere('aplicar: cobrança de pedido', pagamento_cobranca_aplicar($pdo, ['txid' => 'TSTPGPEDIDO0001', 'status' => 'CONCLUIDA', 'pix' => [['valor' => '130.00']]], [], $site, null), 'desconhecido');
-    confere('aplicar: cobrança de pedido não mexe na inscrição de mesmo id', [status_de($p8), linha($p8)['pagamento_txid']], ['pendente', null]);
+    // Cobrança de pedido sem pedido (ref_id 0 = Pix de teste antigo; ou pedido que não existe): desconhecido, nada muda
+    $pdo->exec("INSERT INTO cobrancas (txid, origem, ref_id, valor, status) VALUES ('TSTPGPEDIDO0001', 'pedido', 0, 130.00, 'ATIVA')");
+    confere('aplicar: cobrança de pedido com ref_id 0', pagamento_cobranca_aplicar($pdo, ['txid' => 'TSTPGPEDIDO0001', 'status' => 'CONCLUIDA', 'pix' => [['valor' => '130.00']]], [], $site, null), 'desconhecido');
+    confere('aplicar: ref_id 0, cobrança continua ATIVA', cob_db('TSTPGPEDIDO0001')['status'] ?? null, 'ATIVA');
+    $pdo->exec("INSERT INTO cobrancas (txid, origem, ref_id, valor, status) VALUES ('TSTPGPEDIDO0002', 'pedido', 2000000000, 130.00, 'ATIVA')");
+    confere('aplicar: cobrança de pedido inexistente', pagamento_cobranca_aplicar($pdo, ['txid' => 'TSTPGPEDIDO0002', 'status' => 'CONCLUIDA', 'pix' => [['valor' => '130.00']]], [], $site, null), 'desconhecido');
+    confere('aplicar: cobrança de pedido não mexe em inscrição', [status_de($p8), linha($p8)['pagamento_txid']], ['pendente', null]);
     confere('aplicar: sem txid', pagamento_cobranca_aplicar($pdo, ['status' => 'CONCLUIDA'], [], $site, null), 'desconhecido');
 
     // ---- Confirmada à mão; o atleta pagou pelo Pix do Sicoob ----
@@ -703,9 +726,18 @@ try {
     $pk = insc_teste(['cpf' => '90000000063'], 'NOW() + INTERVAL 1 HOUR');
     $tk = gerar($pk);
     sic_pagar($tk);
+    // Pedidos da loja na mesma tarefa: um pago com a página fechada e um pendente vencido (vira expirado)
+    $ped_k = pedido_teste('NOW() + INTERVAL 1 HOUR');
+    pedido_gerar_pix($pdo, $cfg_sic, $ped_k);
+    $st = $pdo->prepare("SELECT txid FROM cobrancas WHERE origem = 'pedido' AND ref_id = :id");
+    $st->execute([':id' => $ped_k]);
+    $tped_k = (string) $st->fetchColumn();
+    sic_pagar($tped_k);
+    $ped_v = pedido_teste('NOW() - INTERVAL 1 MINUTE');
     [$cod, $out] = rodar_cron();
     confere('cron: aplica pagamento com a página fechada', [$cod, status_de($pk), linha($pk)['pagamento_txid']], [0, 'pago', $tk]);
-    confere('cron: imprime o resumo', (bool) preg_match('/consultadas \d+, pagas [1-9]\d*/', $out), true);
+    confere('cron: confirma o pedido da loja pago', [pedido_linha($ped_k)['status'] ?? null, pedido_linha($ped_k)['pagamento_txid'] ?? null], ['pago', $tped_k]);
+    confere('cron: pedido vencido vira expirado', pedido_linha($ped_v)['status'] ?? null, 'expirado');    confere('cron: imprime o resumo', (bool) preg_match('/consultadas \d+, pagas [1-9]\d*/', $out), true);
     confere('cron: sem avisos do PHP', str_contains($out, 'Deprecated') || str_contains($out, 'Warning'), false);
     escrever_sic(array_diff_key($cfg_sic, ['site' => 1]));
     try {

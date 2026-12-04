@@ -135,5 +135,52 @@ $esc = email_instrucoes_mensagem(['nome' => 'Ana <b>&"Zé"'] + $pend, $ev, $site
 contem('instruções: nome escapado no HTML', $esc['html'], 'Ana &lt;b&gt;&amp;&quot;Zé&quot;');
 contem('instruções: nome cru no HTML não aparece', $esc['html'], '<b>&', false);
 
+// ---- E-mails do pedido da loja ----
+$ped = ['nome' => 'João Souza', 'email' => 'joao@t.test', 'codigo' => 'LABC2345', 'valor_total' => '181.00', 'inscricao_id' => null,
+        'expira_em' => '2026-12-05 14:30:00', 'itens' => [
+            ['tipo' => 'camiseta', 'slug' => 'curta', 'nome' => 'Manga curta', 'tamanho' => 'M', 'qtd' => 1, 'valor_unit' => '130.00'],
+            ['tipo' => 'produto', 'slug' => 'bandana', 'nome' => 'Bandana', 'tamanho' => '', 'qtd' => 2, 'valor_unit' => '25.50'],
+        ]];
+$mp = email_pedido_pago_mensagem($ped, $ev, $site);
+confere('pedido pago: assunto', $mp['assunto'], 'Pedido LABC2345 confirmado – 2º Pedal Solidário');
+foreach (['Olá, João Souza!', 'LABC2345', '1 × Manga curta (M)', 'R$ 130,00', '2 × Bandana', 'R$ 51,00', 'R$ 181,00',
+          'no dia e local da retirada de kits, com documento e o código', 'https://site.test/pedido.php?c=LABC2345',
+          '(43) 99675-9480', 'Lions Clube de Cornélio Procópio'] as $t) {
+    contem('pedido pago: texto', $mp['texto'], $t);
+    contem('pedido pago: html', $mp['html'], htmlspecialchars($t, ENT_QUOTES, 'UTF-8'));
+}
+contem('pedido pago: bandana sem tamanho', $mp['texto'], 'Bandana (', false);
+contem('pedido pago sem inscrição: não fala do kit da inscrição', $mp['texto'], 'junto com o kit', false);
+$mk = email_pedido_pago_mensagem(['inscricao_id' => 7] + $ped, $ev, $site);
+contem('pedido pago com inscrição: retira junto com o kit', $mk['texto'], 'junto com o kit');
+contem('pedido pago com inscrição: html', $mk['html'], 'junto com o kit');
+contem('pedido pago com inscrição: sem a retirada avulsa', $mk['texto'], 'com documento e o código', false);
+confere('pedido pago: logo anexado', isset($mp['imagens']['logo-lions']), true);
+$xp = email_pedido_pago_mensagem(['nome' => '<b>&"Zé"'] + $ped, $ev, $site);
+contem('pedido pago: nome escapado', $xp['html'], '&lt;b&gt;&amp;&quot;Zé&quot;');
+contem('pedido pago: sem a tag crua', $xp['html'], '<b>&', false);
+$xi = email_pedido_pago_mensagem(['itens' => [['nome' => '<i>Boné', 'tamanho' => '', 'qtd' => 1, 'valor_unit' => '10.00']]] + $ped, $ev, $site);
+contem('pedido pago: item escapado', $xi['html'], '&lt;i&gt;Boné');
+
+$pix_ped = ['copia_cola' => '00020126FALSOPED', 'qr_base64' => base64_encode('PNGPED'), 'expira_em' => '2026-12-05 14:30:00'];
+$mpi = email_pedido_instrucoes_mensagem($ped, $ev, $site, $pix_ped);
+confere('pedido instruções: assunto', $mpi['assunto'], 'Pague seu pedido LABC2345 até 05/12 às 14h30 – 2º Pedal Solidário');
+foreach (['Olá, João Souza!', 'LABC2345', '1 × Manga curta (M)', '2 × Bandana', 'R$ 181,00', '05/12 às 14h30', '00020126FALSOPED',
+          'https://site.test/pedido.php?c=LABC2345&pagar=1'] as $t) {
+    contem('pedido instruções: texto', $mpi['texto'], $t);
+}
+contem('pedido instruções: link escapado no HTML', $mpi['html'], 'pedido.php?c=LABC2345&amp;pagar=1');
+contem('pedido instruções: QR no HTML', $mpi['html'], 'cid:qr-pix');
+contem('pedido instruções: botão pagar', $mpi['html'], 'Clique aqui para pagar com Pix');
+confere('pedido instruções: imagem do QR anexada', $mpi['imagens_dados']['qr-pix'] ?? null, ['dados' => 'PNGPED', 'tipo' => 'image/png']);
+$mps = email_pedido_instrucoes_mensagem($ped, $ev, $site, null);
+contem('pedido instruções sem Pix: sem QR', $mps['html'], 'cid:qr-pix', false);
+confere('pedido instruções sem Pix: nenhuma imagem extra', $mps['imagens_dados'], []);
+foreach (['pago' => $mp, 'instruções' => $mpi, 'instruções sem Pix' => $mps] as $rot => $msg) {
+    foreach (['texto', 'html'] as $parte) {
+        confere("pedido: sem cartão ($rot, $parte)", (bool) preg_match('/cart[ãa]o|parcela/iu', $msg[$parte]), false);
+    }
+}
+
 echo $falhas ? "\n$falhas falha(s)\n" : "\nTudo certo\n";
 exit($falhas ? 1 : 0);

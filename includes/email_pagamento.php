@@ -218,6 +218,228 @@ function email_instrucoes_mensagem(array $insc, array $ev, string $site, ?array 
     ];
 }
 
+/* ---------- E-mails dos pedidos da loja ---------- */
+
+/** Linhas dos itens do pedido para o e-mail: [['1 × Manga curta (M)', 'R$ 130,00'], ...]. */
+function email_pedido_itens(array $ped): array
+{
+    $linhas = [];
+    foreach ($ped['itens'] ?? [] as $i) {
+        $tam = (string) ($i['tamanho'] ?? '');
+        $qtd = (int) ($i['qtd'] ?? 0);
+        $linhas[] = [$qtd . ' × ' . trim((string) ($i['nome'] ?? '')) . ($tam !== '' ? ' (' . $tam . ')' : ''),
+                     moeda($qtd * (float) ($i['valor_unit'] ?? 0))];
+    }
+    return $linhas;
+}
+
+/** Onde retirar os itens do pedido: junto com o kit, se o CPF tem inscrição; senão na retirada de kits. */
+function email_pedido_retirada(array $ped): string
+{
+    return !empty($ped['inscricao_id'])
+        ? 'Retire seus itens junto com o kit da sua inscrição.'
+        : 'Retire seus itens no dia e local da retirada de kits, com documento e o código do pedido.';
+}
+
+/** Moldura HTML dos e-mails do pedido (faixa azul com o logo e o título; $corpo já em HTML). */
+function email_pedido_moldura(string $nome_evento, string $faixa, ?string $logo, string $corpo): string
+{
+    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        . '<title>' . e($faixa) . '</title></head>'
+        . '<body style="margin:0;padding:0;background:#F3F5FA;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F5FA"><tr><td align="center" style="padding:24px 12px">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:8px;overflow:hidden">'
+        . '<tr><td style="background:#0A1E4D;padding:16px 24px">'
+        . '<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+        . ($logo !== null ? '<td style="padding-right:14px;vertical-align:middle"><img src="cid:logo-lions" alt="Lions Clube" width="60" height="57" style="display:block;border:0"></td>' : '')
+        . '<td style="vertical-align:middle;color:#FFFFFF;font-size:20px;font-weight:bold">' . e($nome_evento)
+        . '<div style="color:#F5B800;font-size:15px;margin-top:4px">' . e($faixa) . '</div></td></tr></table></td></tr>'
+        . '<tr><td style="padding:24px;color:#142038">' . $corpo . '</td></tr></table></td></tr></table></body></html>';
+}
+
+/** Tabela HTML dos itens do pedido e do total. */
+function email_pedido_itens_html(array $itens, string $total): string
+{
+    $h = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px">';
+    foreach ($itens as [$desc, $valor]) {
+        $h .= '<tr><td style="padding:6px 12px 6px 0;color:#142038">' . e($desc) . '</td>'
+            . '<td align="right" style="padding:6px 0;color:#142038;white-space:nowrap">' . e($valor) . '</td></tr>';
+    }
+    return $h . '<tr><td style="padding:8px 12px 6px 0;border-top:1px solid #D9DFEC;font-weight:bold;color:#0A1E4D">Total</td>'
+        . '<td align="right" style="padding:8px 0 6px;border-top:1px solid #D9DFEC;font-weight:bold;color:#0A1E4D;white-space:nowrap">' . e($total) . '</td></tr></table>';
+}
+
+/**
+ * Mensagem de pedido da loja pago. $ped: linha de pedidos com 'itens' (linhas de pedido_itens); $ev: evento().
+ * Retorna ['assunto','texto','html','imagens'].
+ */
+function email_pedido_pago_mensagem(array $ped, array $ev, string $site): array
+{
+    $nome        = preg_replace('/\s+/u', ' ', trim((string) ($ped['nome'] ?? '')));
+    $saudacao    = 'Olá, ' . $nome . '!';
+    $logo        = is_file(__DIR__ . '/../assets/img/logo.png') ? realpath(__DIR__ . '/../assets/img/logo.png') : null;
+    $org         = (string) ($ev['organizador'] ?? 'Lions Clube de Cornélio Procópio');
+    $nome_evento = (string) ($ev['nome'] ?? '2º Pedal Solidário');
+    $codigo      = (string) ($ped['codigo'] ?? '');
+    $itens       = email_pedido_itens($ped);
+    $total       = moeda((float) ($ped['valor_total'] ?? 0));
+    $retirada    = email_pedido_retirada($ped);
+    $link        = $site . '/pedido.php?c=' . rawurlencode($codigo);
+    $whatsapp    = trim((string) ($ev['contato']['whatsapp'] ?? ''));
+    $intro       = 'O pagamento do seu pedido na loja do ' . $nome_evento . ' foi confirmado. Obrigado!';
+
+    $t = [$saudacao, '', $intro, '', 'Código do pedido: ' . $codigo, ''];
+    foreach ($itens as [$desc, $valor]) {
+        $t[] = $desc . ' – ' . $valor;
+    }
+    $t[] = 'Total pago: ' . $total;
+    $t[] = '';
+    $t[] = $retirada;
+    $t[] = 'Para ver o pedido, acesse: ' . $link;
+    if ($whatsapp !== '') {
+        $t[] = 'Dúvidas: WhatsApp ' . $whatsapp;
+    }
+    $t[] = '';
+    $t[] = $org;
+
+    $corpo = '<p style="margin:0 0 12px">' . e($saudacao) . '</p>'
+        . '<p style="margin:0 0 16px">' . e($intro) . '</p>'
+        . '<p style="margin:0 0 12px">Código do pedido: <strong>' . e($codigo) . '</strong></p>'
+        . email_pedido_itens_html($itens, $total)
+        . '<p style="margin:0 0 16px;padding:10px 12px;background:#FFF1C2;color:#6B4E00;border-radius:6px">' . e($retirada) . '</p>'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px"><tr>'
+        . '<td align="center" bgcolor="#0A1E4D" style="background:#0A1E4D;border-radius:6px">'
+        . '<a href="' . e($link) . '" target="_blank" style="display:block;padding:13px 16px;color:#FFFFFF;font-weight:bold;font-size:16px;text-decoration:none">'
+        . e('Clique aqui para ver o pedido') . '</a></td></tr></table>'
+        . '<p style="margin:0 0 6px;color:#55627D;font-size:14px">' . e($link) . '</p>'
+        . ($whatsapp !== '' ? '<p style="margin:16px 0 6px;color:#55627D">Dúvidas: WhatsApp ' . e($whatsapp) . '</p>' : '')
+        . '<p style="margin:20px 0 0"><strong>' . e($org) . '</strong></p>';
+
+    return ['assunto' => 'Pedido ' . $codigo . ' confirmado – ' . $nome_evento, 'texto' => implode("\n", $t) . "\n",
+            'html' => email_pedido_moldura($nome_evento, 'Pedido confirmado', $logo, $corpo),
+            'imagens' => $logo !== null ? ['logo-lions' => $logo] : []];
+}
+
+/**
+ * Mensagem com as instruções de pagamento do pedido pendente. $pix: ['copia_cola','qr_base64','expira_em'] ou null
+ * (vai só o botão para a página do pedido). Retorna ['assunto','texto','html','imagens','imagens_dados'].
+ */
+function email_pedido_instrucoes_mensagem(array $ped, array $ev, string $site, ?array $pix): array
+{
+    $nome        = preg_replace('/\s+/u', ' ', trim((string) ($ped['nome'] ?? '')));
+    $saudacao    = 'Olá, ' . $nome . '!';
+    $logo        = is_file(__DIR__ . '/../assets/img/logo.png') ? realpath(__DIR__ . '/../assets/img/logo.png') : null;
+    $org         = (string) ($ev['organizador'] ?? 'Lions Clube de Cornélio Procópio');
+    $nome_evento = (string) ($ev['nome'] ?? '2º Pedal Solidário');
+    $codigo      = (string) ($ped['codigo'] ?? '');
+    $itens       = email_pedido_itens($ped);
+    $total       = moeda((float) ($ped['valor_total'] ?? 0));
+    $prazo       = !empty($ped['expira_em']) ? date('d/m \à\s H\hi', strtotime((string) $ped['expira_em'])) : '';
+    $link        = $site . '/pedido.php?c=' . rawurlencode($codigo) . '&pagar=1';
+    $copia       = $pix !== null ? (string) ($pix['copia_cola'] ?? '') : '';
+    $qr          = $pix !== null ? base64_decode((string) ($pix['qr_base64'] ?? ''), true) : false;
+    $tem_qr      = $qr !== false && $qr !== '';
+    $intro       = 'Recebemos seu pedido na loja do ' . $nome_evento . '. Falta o pagamento.';
+    $aviso       = 'Depois do prazo, o pedido expira.';
+
+    $t = [$saudacao, '', $intro, '', 'Código do pedido: ' . $codigo, ''];
+    foreach ($itens as [$desc, $valor]) {
+        $t[] = $desc . ' – ' . $valor;
+    }
+    $t[] = 'Total a pagar: ' . $total;
+    if ($prazo !== '') {
+        $t[] = 'Pague até: ' . $prazo;
+    }
+    $t[] = '';
+    if ($copia !== '') {
+        $t[] = 'PIX COPIA E COLA (abra o app do seu banco, escolha Pix copia e cola e cole o código):';
+        $t[] = $copia;
+        $t[] = '';
+    }
+    $t[] = 'Para ver o QR-Code e pagar com Pix, acesse: ' . $link;
+    $t[] = '';
+    $t[] = $aviso;
+    $t[] = '';
+    $t[] = $org;
+
+    $corpo = '<p style="margin:0 0 12px">' . e($saudacao) . '</p>'
+        . '<p style="margin:0 0 16px">' . e($intro) . '</p>'
+        . '<p style="margin:0 0 12px">Código do pedido: <strong>' . e($codigo) . '</strong></p>'
+        . email_pedido_itens_html($itens, $total)
+        . ($prazo !== '' ? '<p style="margin:0 0 16px">Pague até <strong>' . e($prazo) . '</strong></p>' : '')
+        . ($tem_qr ? '<p style="margin:0 0 8px;text-align:center;font-weight:bold;color:#0A1E4D">Pague com Pix</p>'
+            . '<p style="margin:0 0 12px;text-align:center"><img src="cid:qr-pix" alt="QR-Code do Pix" width="200" height="200" style="border:1px solid #D9DFEC;border-radius:6px"></p>' : '')
+        . ($copia !== '' ? '<p style="margin:0 0 6px;color:#55627D;font-size:14px">Pix copia e cola (abra o app do banco, escolha Pix copia e cola e cole o código):</p>'
+            . '<p style="margin:0 0 18px;padding:10px 12px;background:#F3F5FA;border:1px solid #D9DFEC;border-radius:6px;font-family:Consolas,Menlo,monospace;font-size:13px;word-break:break-all">' . e($copia) . '</p>' : '')
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px"><tr>'
+        . '<td align="center" bgcolor="#F5B800" style="background:#F5B800;border-radius:6px">'
+        . '<a href="' . e($link) . '" target="_blank" style="display:block;padding:13px 16px;color:#0A1E4D;font-weight:bold;font-size:16px;text-decoration:none">'
+        . e('Clique aqui para pagar com Pix') . '</a></td></tr></table>'
+        . '<p style="margin:16px 0 0;color:#55627D;font-size:14px">' . e($aviso) . ' A confirmação chega por e-mail assim que o Pix for pago.</p>'
+        . '<p style="margin:20px 0 0"><strong>' . e($org) . '</strong></p>';
+
+    return [
+        'assunto'       => 'Pague seu pedido ' . $codigo . ($prazo !== '' ? ' até ' . $prazo : '') . ' – ' . $nome_evento,
+        'texto'         => implode("\n", $t) . "\n",
+        'html'          => email_pedido_moldura($nome_evento, 'Pagamento do pedido', $logo, $corpo),
+        'imagens'       => $logo !== null ? ['logo-lions' => $logo] : [],
+        'imagens_dados' => $tem_qr ? ['qr-pix' => ['dados' => $qr, 'tipo' => 'image/png']] : [],
+    ];
+}
+
+/** Pedido com 'itens', pelo id, ou null. */
+function email_pedido_carregar(PDO $pdo, int $id): ?array
+{
+    $st = $pdo->prepare('SELECT * FROM pedidos WHERE id = :id');
+    $st->execute([':id' => $id]);
+    $ped = $st->fetch();
+    if (!$ped) {
+        return null;
+    }
+    $st = $pdo->prepare('SELECT * FROM pedido_itens WHERE pedido_id = :id ORDER BY id');
+    $st->execute([':id' => $id]);
+    $ped['itens'] = $st->fetchAll();
+    return $ped;
+}
+
+/**
+ * Envia o e-mail de pedido pago e registra o resultado (email_pago_em quando sai; email_pago_erro com o motivo
+ * quando falha). null = enviado. $ev = evento() se null.
+ */
+function email_pedido_pago_enviar(PDO $pdo, int $pedido_id, string $site, ?array $cfg, ?array $ev = null): ?string
+{
+    $ped = email_pedido_carregar($pdo, $pedido_id);
+    if ($ped === null) {
+        return 'pedido não encontrado';
+    }
+    if ($ped['status'] !== 'pago') {
+        return 'pedido não está pago';
+    }
+    $erro = email_enviar($cfg, (string) $ped['email'], (string) $ped['nome'], email_pedido_pago_mensagem($ped, $ev ?? evento(), $site));
+    if ($erro === null) {
+        $pdo->prepare('UPDATE pedidos SET email_pago_em = NOW(), email_pago_erro = NULL WHERE id = :id')->execute([':id' => $pedido_id]);
+    } else {
+        $pdo->prepare('UPDATE pedidos SET email_pago_erro = :erro WHERE id = :id')->execute([':erro' => $erro, ':id' => $pedido_id]);
+    }
+    return $erro;
+}
+
+/** Envia o e-mail de instruções de pagamento do pedido (com o Pix atual, se houver). null = enviado; senão o motivo. */
+function email_pedido_instrucoes_enviar(PDO $pdo, int $pedido_id, string $site, ?array $cfg): ?string
+{
+    require_once __DIR__ . '/pedidos.php';
+    $ped = email_pedido_carregar($pdo, $pedido_id);
+    if ($ped === null) {
+        return 'pedido não encontrado';
+    }
+    $erro = email_enviar($cfg, (string) $ped['email'], (string) $ped['nome'],
+                         email_pedido_instrucoes_mensagem($ped, evento(), $site, pedido_pix_atual($pdo, $pedido_id)));
+    if ($erro !== null) {
+        error_log('Pedal Solidário – e-mail de instruções do pedido ' . $ped['codigo'] . ' não enviado: ' . $erro);
+    }
+    return $erro;
+}
+
 /** Endereço do site (https://dominio/pasta) a partir do pedido atual, sem barra no fim. */
 function email_site_base(array $server): string
 {
