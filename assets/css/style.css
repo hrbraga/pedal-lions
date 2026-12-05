@@ -411,6 +411,10 @@ ul { margin: 0; padding: 0; }
 /* Modalidades: lista em linhas, com o valor à direita */
 .modalidades { list-style: none; margin-top: 2rem; border-top: 2px solid var(--azul); }
 .modalidades__seguinte { margin-top: 3rem; }
+/* subtítulo de cada modalidade (Corrida 5 km, Pedal), logo acima da sua lista */
+.modalidades__titulo { margin: 2rem 0 .5rem; font-size: 1.6rem; }
+.modalidades + .modalidades__titulo { margin-top: 3rem; }
+.modalidades__titulo + .modalidades { margin-top: 0; }
 .modalidades li {
     display: grid;
     grid-template-columns: 1fr auto;

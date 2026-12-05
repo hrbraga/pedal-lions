@@ -84,30 +84,22 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
         $cats_bike    = categorias_da_modalidade($ev['categorias'], 'bike');
         $cats_corrida = categorias_da_modalidade($ev['categorias'], 'corrida');
         ?>
-        <?php if ($cats_bike): ?>
+        <?php if ($cats_bike || $cats_corrida): ?>
             <h2>Escolha sua modalidade</h2>
-            <ul class="modalidades">
-                <h3 class="modalidades__titulo">Pedal</h3>
-                <?php foreach ($cats_bike as $cat): ?>
-                    <li>
-                        <h3><?= e($cat['nome']) ?></h3>
-                        <span class="preco"><?= e(moeda($cat['valor'])) ?></span>
-                        <p><?= e($cat['resumo']) ?></p>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
-        <?php endif; ?>
-        <?php if ($cats_corrida): ?>
-            <h3<?= $cats_bike ? ' class="modalidades__seguinte"' : '' ?>>Corrida 5 km</h3>
-            <ul class="modalidades">
-                <?php foreach ($cats_corrida as $cat): ?>
-                    <li>
-                        <h3><?= e($cat['nome']) ?></h3>
-                        <span class="preco"><?= e(moeda($cat['valor'])) ?></span>
-                        <p><?= e($cat['resumo']) ?></p>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
+            <?php // a corrida vem antes do pedal; cada modalidade só aparece se tiver categoria ?>
+            <?php foreach ([['Corrida 5 km', $cats_corrida], ['Pedal', $cats_bike]] as [$titulo_mod, $cats_mod]): ?>
+                <?php if (!$cats_mod) continue; ?>
+                <h3 class="modalidades__titulo"><?= e($titulo_mod) ?></h3>
+                <ul class="modalidades">
+                    <?php foreach ($cats_mod as $cat): ?>
+                        <li>
+                            <h3><?= e($cat['nome']) ?></h3>
+                            <span class="preco"><?= e(moeda($cat['valor'])) ?></span>
+                            <p><?= e($cat['resumo']) ?></p>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endforeach; ?>
         <?php endif; ?>
         <p class="nota-valores">Sobre o valor da inscrição incide taxa de administração de <?= e(taxa_rotulo()) ?>, somada no pagamento. O cupom de desconto vale só para a inscrição. A camiseta é opcional e não tem taxa nem desconto.</p>
     </div>
