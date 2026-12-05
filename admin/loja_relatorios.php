@@ -4,6 +4,7 @@
  */
 require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../includes/loja.php';
+require_once __DIR__ . '/../includes/pedidos.php';
 require_once __DIR__ . '/../includes/loja_relatorios.php';
 admin_exigir('pedidos');
 
