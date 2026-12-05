@@ -87,6 +87,7 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
         <?php if ($cats_bike): ?>
             <h2>Escolha sua modalidade</h2>
             <ul class="modalidades">
+                <h3 class="modalidades__titulo">Pedal</h3>
                 <?php foreach ($cats_bike as $cat): ?>
                     <li>
                         <h3><?= e($cat['nome']) ?></h3>
@@ -97,8 +98,7 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
             </ul>
         <?php endif; ?>
         <?php if ($cats_corrida): ?>
-            <h2<?= $cats_bike ? ' class="modalidades__seguinte"' : '' ?>>Corrida 5 km</h2>
-            <p class="secao__intro">Corrida de rua no mesmo dia, com classificação por faixa etária. Não dá para se inscrever na corrida e no pedal ao mesmo tempo.</p>
+            <h3<?= $cats_bike ? ' class="modalidades__seguinte"' : '' ?>>Corrida 5 km</h3>
             <ul class="modalidades">
                 <?php foreach ($cats_corrida as $cat): ?>
                     <li>
