@@ -59,7 +59,7 @@ function dash_faixa(int $idade): string
 /**
  * Resumo para o dashboard.
  * $inscricoes: linhas com status, categoria, sexo, nascimento, cidade, equipe, camiseta_modelo, camiseta_tamanho, criado_em
- *              (valor_comissao: comissão do fornecedor, somada só das pagas) e, para a forma de pagamento, pag_metodo, pagamento_txid, pagamento_forma, cupom_id, valor_inscricao, valor_desconto.
+ *              (valor_comissao: comissão do site, somada só das pagas) e, para a forma de pagamento, pag_metodo, pagamento_txid, pagamento_forma, cupom_id, valor_inscricao, valor_desconto.
  * $vagas = 0 → sem limite (vagas_restantes null).
  */
 function dash_resumo(array $inscricoes, array $categorias, array $modelos, array $tamanhos, string $data_evento, int $vagas): array
@@ -112,7 +112,7 @@ function dash_resumo(array $inscricoes, array $categorias, array $modelos, array
         if (!empty($i['camiseta_tamanho'])) {
             if ($status === 'pago') {
                 $cam_pagas++;
-                $cam_comissao += (int) round((float) ($i['valor_comissao'] ?? 0) * 100); // comissão do fornecedor, em centavos
+                $cam_comissao += (int) round((float) ($i['valor_comissao'] ?? 0) * 100); // comissão do site, em centavos
             } else {
                 $cam_pend++;
             }

@@ -583,7 +583,7 @@ require __DIR__ . '/_topo.php';
         <h2>Camiseta</h2>
         <div class="adm-grade">
             <?= adm_campo($f, $erros, 'camiseta.prazo_iso', 'Último dia para comprar', 'date') ?>
-            <?= adm_campo($f, $erros, 'camiseta.comissao_pct', 'Comissão do fornecedor (%)', 'text', 'inputmode="decimal" placeholder="10"') ?>
+            <?= adm_campo($f, $erros, 'camiseta.comissao_pct', 'Comissão do site (%)', 'text', 'inputmode="decimal" placeholder="10"') ?>
         </div>
         <p class="adm-nota">A comissão que o fornecedor paga ao clube sobre as camisetas vendidas entra no Financeiro, no dia do pagamento da inscrição. O valor é fixado na inscrição, com o percentual daquele dia; mudar aqui não altera inscrições já feitas.</p>
         <h3>Modelos e preços</h3>

@@ -158,7 +158,7 @@ require __DIR__ . '/_topo.php';
             <small>de <?= dash_n($vagas_mod[$mod]) ?> (pagas e pendentes ocupam vaga)</small><?php endif; ?></div>
     <?php endif; ?>
     <div class="adm-card"><span>Camisetas</span><strong data-dash="camisetas" data-valor="<?= $r['camisetas']['pagas'] + $r['camisetas']['pendentes'] ?>"><?= dash_n($r['camisetas']['pagas'] + $r['camisetas']['pendentes']) ?></strong>
-        <small><?= dash_n($r['camisetas']['pagas']) ?> pagas · <?= dash_n($r['camisetas']['pendentes']) ?> pendentes<?= admin_pode('financeiro') && $r['camisetas']['comissao'] > 0 ? ' · comissão do fornecedor (pagas): ' . e(fin_moeda($r['camisetas']['comissao'])) : '' ?></small></div>
+        <small><?= dash_n($r['camisetas']['pagas']) ?> pagas · <?= dash_n($r['camisetas']['pendentes']) ?> pendentes<?= admin_pode('financeiro') && $r['camisetas']['comissao'] > 0 ? ' · comissão do site a pagar (pagas): ' . e(fin_moeda($r['camisetas']['comissao'])) : '' ?></small></div>
     <?php if ($loja !== null): ?>
     <div class="adm-card"><span>Loja</span><strong data-dash="loja-pedidos" data-valor="<?= $loja['pedidos'] ?>"><?= dash_n($loja['pedidos']) ?></strong>
         <small><?= $loja['pedidos'] === 1 ? 'pedido pago' : 'pedidos pagos' ?><?= admin_pode('financeiro') ? ' · vendido: <span data-dash="loja-total" data-valor="' . $loja['total'] . '">' . e(fin_moeda($loja['total'])) . '</span>' : '' ?></small></div>

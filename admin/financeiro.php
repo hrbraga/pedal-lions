@@ -316,8 +316,8 @@ $erro_campo = function (string $campo) use ($erros): string {
             <tr class="adm-balancete__saldo"><th>Saldo</th><th class="num"><?= e(fin_moeda($b['saldo_final'])) ?></th></tr>
         </table>
         <p class="adm-nota">Automáticos: inscrições, camisetas, taxas e pedidos da loja pagos, pela data em que o pagamento foi confirmado.
-            A taxa de administração entra e sai (repasse) no mesmo valor. A comissão do fornecedor (camisetas das inscrições e itens da loja) é o
-            percentual combinado com o fornecedor, fixado na inscrição ou no pedido, só dos pagos, e vale como entrada do clube
+            A taxa de administração entra e sai (repasse) no mesmo valor. A comissão do site (camisetas das inscrições e itens da loja) é o
+            percentual pago pelo clube ao site, fixado na inscrição ou no pedido, só dos pagos, e entra como saída (despesa)
             (modelos e produtos marcados como "sem comissão" em Dados do Evento não geram). "Loja do evento" é o total dos pedidos
             pagos; pedido cancelado é reembolsado pelo clube e sai da conta. As tarifas do Mercado Pago (pagamentos antigos,
             de antes do Pix do Sicoob) saem com o valor exato que ele cobrou em cada pagamento aprovado (não inclui os juros

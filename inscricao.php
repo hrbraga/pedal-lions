@@ -99,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $camiseta_modelo  = null;
     $camiseta_tamanho = null;
     $valor_camiseta   = 0.0;
-    $valor_comissao   = 0.0; // comissão do fornecedor: fixada agora, com o percentual e o modelo de hoje
+    $valor_comissao   = 0.0; // comissão do site: fixada agora, com o percentual e o modelo de hoje
     if ($old['quero_camiseta']) {
         $modelo = camiseta_modelo($old['camiseta_modelo']);
         if (!$cam_aberta) {

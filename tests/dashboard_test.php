@@ -43,7 +43,7 @@ confere('totais (canceladas fora)', [$r['pagas'], $r['pendentes'], $r['total']],
 confere('vagas restantes', $r['vagas_restantes'], 296);
 confere('sem limite de vagas', dash_resumo($insc, $cats, $modelos, $tamanhos, '2027-03-14', 0)['vagas_restantes'], null);
 confere('camisetas', [$r['camisetas']['pagas'], $r['camisetas']['pendentes']], [1, 2]);
-// Comissão do fornecedor: só das camisetas pagas, em centavos (a pendente e a cancelada não contam)
+// Comissão do site: só das camisetas pagas, em centavos (a pendente e a cancelada não contam)
 $ic = function (string $status, ?string $tam, $comissao) use ($i) {
     return ['valor_comissao' => $comissao] + $i($status, 'light', 'M', '1990-01-01', 'X', '', $tam ? 'curta' : null, $tam, '2026-12-01 10:00:00');
 };

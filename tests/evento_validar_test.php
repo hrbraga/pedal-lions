@@ -99,7 +99,7 @@ $slugs_longos = array_column($v($longos)['dados']['camiseta']['modelos'], 'slug'
 confere('camiseta: nomes longos parecidos ganham identificadores diferentes', count(array_unique($slugs_longos)), 2);
 confere('camiseta: identificador cabe na coluna (20)', max(array_map('strlen', $slugs_longos)) <= 20, true);
 
-// Comissão do fornecedor: percentual da camiseta (0 a 100, com vírgula) e caixinha "gera comissão" por modelo
+// Comissão do site: percentual da camiseta (0 a 100, com vírgula) e caixinha "gera comissão" por modelo
 $sem_pct = $valida;
 confere('validar: comissão padrão (sem o campo) grava 10', $v($sem_pct)['dados']['camiseta']['comissao_pct'] ?? null, 10.0);
 $com_pct = $valida;

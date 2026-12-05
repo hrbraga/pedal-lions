@@ -108,7 +108,7 @@ function camiseta_modelos(array $cam): array
     return [['slug' => 'camiseta', 'nome' => 'Camiseta', 'valor' => (float) ($cam['valor'] ?? 0), 'foto' => '', 'tabela' => '', 'comissao' => true]];
 }
 
-/** Percentual de comissão do fornecedor sobre as camisetas (padrão 10 quando não está configurado). */
+/** Percentual de comissão do site sobre as camisetas (padrão 10 quando não está configurado). */
 function camiseta_comissao_pct(array $cam): float
 {
     return isset($cam['comissao_pct']) ? (float) $cam['comissao_pct'] : 10.0;

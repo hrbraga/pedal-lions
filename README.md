@@ -88,8 +88,8 @@ fica "Não paga (expirada)": a vaga, o CPF e o cupom são liberados.
 5. **Tarifas:** se o Sicoob cobrar tarifa pelo Pix, lance em Financeiro como lançamento manual (o site não calcula tarifas).
    **Devoluções:** um Pix devolvido depois da confirmação não é detectado automaticamente; trate à mão no painel (cancele a
    inscrição e ajuste o Financeiro).
-6. **Comissão do fornecedor:** em Dados do Evento → Camiseta, "Comissão do fornecedor (%)" (padrão 10%) e "Gera comissão" por
-   modelo. Aparece no Financeiro como "Comissão do fornecedor" (soma a das camisetas das inscrições e a dos itens da loja).
+6. **Comissão do site:** em Dados do Evento → Camiseta, "Comissão do site (%)" (padrão 10%) e "Gera comissão" por
+   modelo. Aparece no Financeiro como saída (despesa: o clube paga ao site) em "Comissão do site" (soma a das camisetas das inscrições e a dos itens da loja).
 - Sem `config/sicoob.php` o site funciona como antes: inscrição pendente sem prazo e confirmação manual no painel.
 - No painel: "Não paga (expirada)", a forma de pagamento ("Pix Sicoob"), o botão "Consultar agora" e alertas como
   "paga sem vaga — devolver o dinheiro" e "pagamento em duplicidade — devolver o dinheiro".
@@ -107,7 +107,7 @@ fica "Não paga (expirada)": a vaga, o CPF e o cupom são liberados.
 - **Relatórios (Pedidos → "Pedido ao fornecedor" e "Lista de retirada"):** o pedido ao fornecedor soma camisetas das inscrições e itens
   da loja por modelo e tamanho; a lista de retirada junta, por pessoa, o kit e os itens pagos (CSV e impressão).
 - **Tarefa agendada:** o mesmo cron `cron/consultar_pix.php` já confere os Pix dos pedidos e expira os vencidos; nada a configurar.
-- **Financeiro e Dashboard:** pedidos pagos entram no Financeiro como "Loja do evento" (e a comissão em "Comissão do fornecedor")
+- **Financeiro e Dashboard:** pedidos pagos entram no Financeiro como "Loja do evento" (e a comissão, como saída, em "Comissão do site")
   no dia do pagamento; o Dashboard mostra pedidos pagos e, só com a permissão Financeiro, o total vendido.
 
 ## Onde editar

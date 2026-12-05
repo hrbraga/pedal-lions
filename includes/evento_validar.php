@@ -409,7 +409,7 @@ function evento_validar(array $entrada, array $atual, array $categorias_com_insc
     if (!$tamanhos) {
         $erros['camiseta.tamanhos'] = 'Informe pelo menos um tamanho.';
     }
-    // Comissão do fornecedor (%): em branco = 10
+    // Comissão do site (%): em branco = 10
     $pct_texto = campo($cam, 'comissao_pct');
     $pct = $pct_texto === '' ? 10.0 : dinheiro($pct_texto);
     if ($pct === null || $pct > 100) {

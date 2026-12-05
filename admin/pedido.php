@@ -146,7 +146,7 @@ if ($erro_banco): ?>
             <h2>Pagamento</h2>
             <dl class="adm-dados">
                 <dt>Total</dt><dd><strong><?= e(moeda((float) $p['valor_total'])) ?></strong></dd>
-                <dt>Comissão do fornecedor</dt><dd><?= e(moeda((float) $p['valor_comissao'])) ?></dd>
+                <dt>Comissão do site</dt><dd><?= e(moeda((float) $p['valor_comissao'])) ?></dd>
                 <dt>Situação</dt><dd><?= e(PEDIDO_STATUS_ROTULOS[$p['status']] ?? $p['status']) ?></dd>
                 <dt>Pago em</dt><dd><?= $p['pago_em'] ? e(data_hora_br($p['pago_em'])) : '—' ?></dd>
                 <?php if (!empty($p['pagamento_txid'])): ?>
