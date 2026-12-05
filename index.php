@@ -85,8 +85,7 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
         $cats_corrida = categorias_da_modalidade($ev['categorias'], 'corrida');
         ?>
         <?php if ($cats_bike): ?>
-            <h2>Escolha o seu pedal</h2>
-            <p class="secao__intro">Do passeio leve à disputa por classificação. Escolha a categoria que combina com o seu ritmo no momento da inscrição.</p>
+            <h2>Escolha sua modalidade</h2>
             <ul class="modalidades">
                 <?php foreach ($cats_bike as $cat): ?>
                     <li>
