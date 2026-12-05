@@ -83,7 +83,7 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
                 <div class="aviso aviso--erro">
                     <p><strong>O prazo de pagamento terminou e a vaga foi liberada.</strong> Se ainda quiser participar, faça uma nova inscrição.</p>
                     <?php if (inscricoes_fechamento() === null): ?>
-                        <p><a class="btn btn--azul btn--pequeno" href="inscricao.php">Fazer nova inscrição</a></p>
+                        <p><a class="btn btn--azul btn--pequeno" href="inscricao">Fazer nova inscrição</a></p>
                     <?php endif; ?>
                 </div>
             <?php elseif ($inscricao['status'] === 'cancelado'): ?>
@@ -130,13 +130,13 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
 
             <div class="aviso">
                 <p><strong>Inscrição feita? Avise a galera!</strong> Monte sua foto com a moldura do evento e poste no Instagram.</p>
-                <p><a class="btn btn--ouro btn--pequeno" href="avatar.php">Montar minha foto “Eu vou!”</a></p>
+                <p><a class="btn btn--ouro btn--pequeno" href="avatar">Montar minha foto “Eu vou!”</a></p>
             </div>
 
             <?php if ($inscricao['status'] !== 'cancelado' && loja_aberta($ev, date('Y-m-d'))): ?>
             <div class="aviso">
                 <p><strong>Quer outra camiseta?</strong> Visite a loja: camisetas e outros itens oficiais, com pagamento por Pix, até <?= e(data_br((string) $ev['camiseta']['prazo_iso'])) ?>.</p>
-                <p><a class="btn btn--azul btn--pequeno" href="loja.php">Ir para a loja</a></p>
+                <p><a class="btn btn--azul btn--pequeno" href="loja">Ir para a loja</a></p>
             </div>
             <?php endif; ?>
 
@@ -147,7 +147,7 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
             <p><a class="btn btn--azul" href="./">Voltar ao início</a></p>
         <?php else: ?>
             <p class="aviso aviso--erro">Não encontramos uma inscrição com esse código.</p>
-            <p><a class="btn btn--azul" href="inscricao.php">Ir para a inscrição</a></p>
+            <p><a class="btn btn--azul" href="inscricao">Ir para a inscrição</a></p>
         <?php endif; ?>
     </div>
 </section>
@@ -201,7 +201,7 @@ $rotulos = ['pendente' => 'Aguardando pagamento', 'pago' => 'Pagamento confirmad
             <p>Sua inscrição no <b><?= e($ev['nome']) ?></b> está garantida.</p>
             <span class="pag-ok__codigo"><?= e($inscricao['codigo']) ?></span>
             <p>Enviamos a confirmação para <b><?= e($email_mascara) ?></b>, com o link do grupo do WhatsApp.</p>
-            <a class="btn btn--ouro pag-bloco" href="avatar.php">Faça seu avatar!</a>
+            <a class="btn btn--ouro pag-bloco" href="avatar">Faça seu avatar!</a>
             <button type="button" class="pag-link" data-pag-recarregar>Fechar</button>
         </div>
     </div>

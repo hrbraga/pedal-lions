@@ -56,9 +56,9 @@ function email_pago_mensagem(array $insc, array $ev, string $site): array
         $evento[] = ['Horários das largadas', implode("\n", $largadas)];
     }
 
-    $regulamento = $site . '/regulamento.php';
-    $programacao = $site . '/programacao.php';
-    $avatar      = $site . '/avatar.php';
+    $regulamento = $site . '/regulamento';
+    $programacao = $site . '/programacao';
+    $avatar      = $site . '/avatar';
     $grupo       = trim((string) ($ev['contato']['grupo_whatsapp'] ?? ''));
     $whatsapp    = trim((string) ($ev['contato']['whatsapp'] ?? ''));
     $nome_evento = (string) ($ev['nome'] ?? '2º Pedal Solidário');
@@ -151,7 +151,7 @@ function email_instrucoes_mensagem(array $insc, array $ev, string $site, ?array 
     $nome_evento = (string) ($ev['nome'] ?? '2º Pedal Solidário');
     $prazo       = !empty($insc['expira_em']) ? date('d/m \à\s H\hi', strtotime((string) $insc['expira_em'])) : '';
     $total       = moeda((float) ($insc['valor_total'] ?? 0));
-    $link        = $site . '/inscricao_recebida.php?c=' . rawurlencode((string) ($insc['codigo'] ?? '')) . '&pagar=1';
+    $link        = $site . '/inscricao_recebida?c=' . rawurlencode((string) ($insc['codigo'] ?? '')) . '&pagar=1';
     $copia       = $pix !== null ? (string) ($pix['copia_cola'] ?? '') : '';
     $qr          = $pix !== null ? base64_decode((string) ($pix['qr_base64'] ?? ''), true) : false;
     $tem_qr      = $qr !== false && $qr !== '';
@@ -284,7 +284,7 @@ function email_pedido_pago_mensagem(array $ped, array $ev, string $site): array
     $itens       = email_pedido_itens($ped);
     $total       = moeda((float) ($ped['valor_total'] ?? 0));
     $retirada    = email_pedido_retirada($ped);
-    $link        = $site . '/pedido.php?c=' . rawurlencode($codigo);
+    $link        = $site . '/pedido?c=' . rawurlencode($codigo);
     $whatsapp    = trim((string) ($ev['contato']['whatsapp'] ?? ''));
     $intro       = 'O pagamento do seu pedido na loja do ' . $nome_evento . ' foi confirmado. Obrigado!';
 
@@ -335,7 +335,7 @@ function email_pedido_instrucoes_mensagem(array $ped, array $ev, string $site, ?
     $itens       = email_pedido_itens($ped);
     $total       = moeda((float) ($ped['valor_total'] ?? 0));
     $prazo       = !empty($ped['expira_em']) ? date('d/m \à\s H\hi', strtotime((string) $ped['expira_em'])) : '';
-    $link        = $site . '/pedido.php?c=' . rawurlencode($codigo) . '&pagar=1';
+    $link        = $site . '/pedido?c=' . rawurlencode($codigo) . '&pagar=1';
     $copia       = $pix !== null ? (string) ($pix['copia_cola'] ?? '') : '';
     $qr          = $pix !== null ? base64_decode((string) ($pix['qr_base64'] ?? ''), true) : false;
     $tem_qr      = $qr !== false && $qr !== '';

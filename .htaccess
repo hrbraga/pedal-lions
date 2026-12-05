@@ -12,4 +12,18 @@ Options -Indexes
     RewriteEngine On
     RewriteCond %{THE_REQUEST} ^[A-Z]+\s(/(?:[^?\s]*/)?)index\.php(\?[^\s]*)?\s [NC]
     RewriteRule (^|/)index\.php$ %1 [R=301,L,NE]
+
+    # Páginas sem ".php" no endereço: ".../faq.php" vai para ".../faq" (301), só para GET/HEAD, para não perder
+    # formulários enviados (POST). Só as páginas da raiz (o painel em /admin fica como está) e não os endereços
+    # chamados pelo próprio site ou pelo banco (status/Pix do pagamento, aviso do Sicoob, cupom).
+    RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+    RewriteCond %{REQUEST_URI} !(pagamento_|pedido_status|pedido_pix|cupom_validar|cron)
+    RewriteCond %{THE_REQUEST} ^[A-Z]+\s(/(?:[^?\s]*/)?)([a-z0-9_]+)\.php(\?[^\s]*)?\s [NC]
+    RewriteRule ^[a-z0-9_]+\.php$ %1%2 [R=301,L,NE]
+
+    # E ".../faq" serve o arquivo faq.php (quando não existe arquivo ou pasta com esse nome)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^([a-z0-9_]+)$ $1.php [L]
 </IfModule>

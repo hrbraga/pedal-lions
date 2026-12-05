@@ -254,7 +254,7 @@ try {
     // pedido válido
     [$http, $html, $cab] = enviar_loja($base, $cookie);
     $loc = cabecalho($cab, 'Location');
-    confere('POST válido: 303 para o pedido', [$http, (bool) preg_match('/^pedido\.php\?c=L[A-Z0-9]{7}&pagar=1$/', $loc)], [303, true]);
+    confere('POST válido: 303 para o pedido', [$http, (bool) preg_match('/^pedido\?c=L[A-Z0-9]{7}&pagar=1$/', $loc)], [303, true]);
     preg_match('/c=(L[A-Z0-9]{7})/', $loc, $m);
     $codigo = $m[1] ?? 'LXXXXXXX';
     $ped = pedido_do_local($codigo);

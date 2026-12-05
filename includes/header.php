@@ -16,13 +16,13 @@ $menu = [
     'inicio'      => ['./',              'Início'],
     // grupo: o terceiro elemento é a lista de subpáginas (vira um submenu)
     'info'        => ['', 'Informações', [
-        'programacao' => ['programacao.php', 'Programação'],
-        'rotas'       => ['rotas.php',       'Rotas'],
-        'regulamento' => ['regulamento.php', 'Regulamentos'],
-        'faq'         => ['faq.php',         'FAQ'],
+        'programacao' => ['programacao', 'Programação'],
+        'rotas'       => ['rotas',       'Rotas'],
+        'regulamento' => ['regulamento', 'Regulamentos'],
+        'faq'         => ['faq',         'FAQ'],
     ]],
-    'inscritos'   => ['inscritos.php',   'Lista de inscritos'],
-    'avatar'      => ['avatar.php',      'Eu vou!'],
+    'inscritos'   => ['inscritos',   'Lista de inscritos'],
+    'avatar'      => ['avatar',      'Eu vou!'],
 ];
 // A lista pública de inscritos só entra no menu quando liberada no painel
 if (empty($ev['lista_inscritos_publica'])) {
@@ -107,7 +107,7 @@ if (loja_aberta($ev, date('Y-m-d')) && sicoob_config()) {
                     </li>
                 <?php endforeach; ?>
                 <li class="menu__cta">
-                    <a class="btn btn--ouro btn--pequeno" href="inscricao.php"<?= $pagina === 'inscricao' ? ' aria-current="page"' : '' ?>>Inscreva-se</a>
+                    <a class="btn btn--ouro btn--pequeno" href="inscricao"<?= $pagina === 'inscricao' ? ' aria-current="page"' : '' ?>>Inscreva-se</a>
                 </li>
             </ul>
         </nav>

@@ -85,7 +85,7 @@ $loja_aberta = loja_aberta($ev, date('Y-m-d'));
                 <div class="aviso aviso--erro">
                     <p><strong>O prazo de pagamento terminou e o pedido foi encerrado.</strong> Se ainda quiser comprar, faça um novo pedido.</p>
                     <?php if ($loja_aberta): ?>
-                        <p><a class="btn btn--azul btn--pequeno" href="loja.php">Voltar à loja</a></p>
+                        <p><a class="btn btn--azul btn--pequeno" href="loja">Voltar à loja</a></p>
                     <?php endif; ?>
                 </div>
             <?php elseif ($pedido['status'] === 'cancelado'): ?>
@@ -124,7 +124,7 @@ $loja_aberta = loja_aberta($ev, date('Y-m-d'));
             <p><a class="btn btn--azul" href="./">Voltar ao início</a></p>
         <?php else: ?>
             <p class="aviso aviso--erro">Não encontramos um pedido com esse código.</p>
-            <p><a class="btn btn--azul" href="loja.php">Ir para a loja</a></p>
+            <p><a class="btn btn--azul" href="loja">Ir para a loja</a></p>
         <?php endif; ?>
     </div>
 </section>

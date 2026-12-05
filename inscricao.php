@@ -264,10 +264,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         } catch (Throwable $e) {
                             error_log('Pedal Solidário – pós-inscrição (Pix/e-mail): ' . $e->getMessage());
                         }
-                        header('Location: inscricao_recebida.php?c=' . $codigo . '&pagar=1');
+                        header('Location: inscricao_recebida?c=' . $codigo . '&pagar=1');
                         exit;
                     }
-                    header('Location: inscricao_recebida.php?c=' . $codigo);
+                    header('Location: inscricao_recebida?c=' . $codigo);
                     exit;
                 }
 
@@ -331,7 +331,7 @@ require __DIR__ . '/includes/header.php';
             <?php endif; ?>
 
             <div class="inscricao">
-                <form id="form-inscricao" class="form" method="post" action="inscricao.php" novalidate data-data-evento="<?= e($ev['data_iso']) ?>" data-taxa="<?= e(number_format(taxa_percentual(), 2, '.', '')) ?>">
+                <form id="form-inscricao" class="form" method="post" action="inscricao" novalidate data-data-evento="<?= e($ev['data_iso']) ?>" data-taxa="<?= e(number_format(taxa_percentual(), 2, '.', '')) ?>">
                     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
 
                     <fieldset>
@@ -541,7 +541,7 @@ require __DIR__ . '/includes/header.php';
                         <legend>Confirmações</legend>
                         <label class="aceite">
                             <input type="checkbox" name="aceite_regulamento" required<?= marcado('aceite_regulamento') ?>>
-                            <span>Li e concordo com o <a href="regulamento.php" target="_blank" rel="noopener">regulamento</a> da minha modalidade.</span>
+                            <span>Li e concordo com o <a href="regulamento" target="_blank" rel="noopener">regulamento</a> da minha modalidade.</span>
                         </label>
                         <label class="aceite">
                             <input type="checkbox" name="aceite_termo" required<?= marcado('aceite_termo') ?>>

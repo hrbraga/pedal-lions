@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } catch (Throwable $e) {
                     error_log('Pedal Solidário – pós-pedido (Pix/e-mail): ' . $e->getMessage());
                 }
-                header('Location: pedido.php?c=' . $r['codigo'] . '&pagar=1', true, 303);
+                header('Location: pedido?c=' . $r['codigo'] . '&pagar=1', true, 303);
                 exit;
             }
         } catch (Throwable $e) {
@@ -119,7 +119,7 @@ $indice = 0;
 
             <p class="dica">Compras até <strong><?= e(data_br((string) $cam['prazo_iso'])) ?></strong>. Informe a quantidade de cada tamanho que você quer e deixe em branco o resto.</p>
 
-            <form id="form-loja" class="form inscricao loja" method="post" action="loja.php" novalidate>
+            <form id="form-loja" class="form inscricao loja" method="post" action="loja" novalidate>
                 <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
 
                 <fieldset>

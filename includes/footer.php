@@ -13,11 +13,11 @@
         <div>
             <p class="rodape__titulo">Navegue</p>
             <ul>
-                <li><a href="inscricao.php">Inscrição</a></li>
-                <li><a href="rotas.php">Rotas</a></li>
-                <li><a href="programacao.php">Programação</a></li>
-                <li><a href="regulamento.php">Regulamentos</a></li>
-                <li><a href="faq.php">Perguntas frequentes</a></li>
+                <li><a href="inscricao">Inscrição</a></li>
+                <li><a href="rotas">Rotas</a></li>
+                <li><a href="programacao">Programação</a></li>
+                <li><a href="regulamento">Regulamentos</a></li>
+                <li><a href="faq">Perguntas frequentes</a></li>
             </ul>
         </div>
         <div>

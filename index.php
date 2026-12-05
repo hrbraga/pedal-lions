@@ -18,16 +18,16 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
 
         <div class="hero__acoes">
             <?php if (!$fechamento): ?>
-                <a class="btn btn--ouro" href="inscricao.php">Fazer minha inscrição</a>
+                <a class="btn btn--ouro" href="inscricao">Fazer minha inscrição</a>
             <?php endif; ?>
             <?php if ($fechamento === 'em_breve'): ?>
                 <p class="hero__inicio"><?= e(inscricoes_texto_fechamento($fechamento)) ?></p>
             <?php endif; ?>
-            <a class="btn btn--contorno" href="rotas.php">Ver rotas</a>
+            <a class="btn btn--contorno" href="rotas">Ver rotas</a>
             <?php if (!empty($ev['lista_inscritos_publica'])): ?>
-                <a class="btn btn--contorno" href="inscritos.php">Ver inscritos</a>
+                <a class="btn btn--contorno" href="inscritos">Ver inscritos</a>
             <?php endif; ?>
-            <a class="btn btn--contorno" href="avatar.php">Faça seu avatar!</a>
+            <a class="btn btn--contorno" href="avatar">Faça seu avatar!</a>
         </div>
 
         <p class="hero__contagem" data-contagem="<?= e($ev['data_iso']) ?>"></p>
@@ -140,9 +140,9 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
     <div class="wrap">
         <h2>Tudo sobre o evento</h2>
         <div class="atalhos">
-            <a href="rotas.php"><strong>Rotas</strong><span>Distância, altimetria e mapa de cada percurso</span></a>
-            <a href="programacao.php"><strong>Programação</strong><span>Horários de kits, largadas e premiação</span></a>
-            <a href="regulamento.php"><strong>Regulamentos</strong><span>Regras do pedal e da corrida, segurança e termo de responsabilidade</span></a>
+            <a href="rotas"><strong>Rotas</strong><span>Distância, altimetria e mapa de cada percurso</span></a>
+            <a href="programacao"><strong>Programação</strong><span>Horários de kits, largadas e premiação</span></a>
+            <a href="regulamento"><strong>Regulamentos</strong><span>Regras do pedal e da corrida, segurança e termo de responsabilidade</span></a>
             <?php if (!empty($ev['contato']['grupo_whatsapp'])): ?>
                 <a href="<?= e($ev['contato']['grupo_whatsapp']) ?>" target="_blank" rel="noopener"><strong>Grupo de Whatsapp</strong><span>Comunicação e informações sobre o evento</span></a>
             <?php endif; ?>
@@ -195,7 +195,7 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
         <h2>Pedale por uma boa causa</h2>
         <p>A inscrição só é confirmada após o pagamento. Garanta a sua e chame os amigos para formar uma equipe.</p>
         <?php if (!$fechamento): ?>
-            <a class="btn btn--azul" href="inscricao.php">Fazer minha inscrição</a>
+            <a class="btn btn--azul" href="inscricao">Fazer minha inscrição</a>
         <?php else: ?>
             <p><strong><?= e(inscricoes_texto_fechamento($fechamento)) ?></strong></p>
         <?php endif; ?>

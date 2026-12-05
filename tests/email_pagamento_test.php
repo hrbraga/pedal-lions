@@ -42,20 +42,20 @@ $site = 'https://site.test';
 $m = email_pago_mensagem($insc, $ev, $site);
 confere('assunto', $m['assunto'], 'Pagamento confirmado – 2º Pedal Solidário');
 foreach (['Olá, Atleta Maria da Silva!', 'PS12345678', 'Light', 'Manga longa, tamanho G', 'R$ 216,00', 'Domingo, 14 de março de 2027',
-          'Bosque Municipal', '7:50 – Largada Light', '7:40 – Largada Hard', 'https://site.test/regulamento.php',
+          'Bosque Municipal', '7:50 – Largada Light', '7:40 – Largada Hard', 'https://site.test/regulamento',
           'https://chat.whatsapp.com/ABC', '(43) 99675-9480', 'Lions Clube de Cornélio Procópio'] as $t) {
     contem('texto', $m['texto'], $t);
     contem('html', $m['html'], htmlspecialchars($t, ENT_QUOTES, 'UTF-8'));
 }
 // Links como botões "Clique aqui para…", cada um com o endereço certo
-foreach (['https://site.test/programacao.php' => 'Clique aqui para ver a programação completa',
-          'https://site.test/regulamento.php' => 'Clique aqui para ler o regulamento',
+foreach (['https://site.test/programacao' => 'Clique aqui para ver a programação completa',
+          'https://site.test/regulamento' => 'Clique aqui para ler o regulamento',
           'https://chat.whatsapp.com/ABC' => 'Clique aqui para entrar no grupo do WhatsApp',
-          'https://site.test/avatar.php' => 'Clique aqui para fazer seu avatar'] as $url => $rotulo) {
+          'https://site.test/avatar' => 'Clique aqui para fazer seu avatar'] as $url => $rotulo) {
     confere("botão: $rotulo", (bool) preg_match('#<a href="' . preg_quote($url, '#') . '"[^>]*>' . preg_quote(htmlspecialchars($rotulo, ENT_QUOTES, 'UTF-8'), '#') . '</a>#u', $m['html']), true);
 }
 contem('sem grupo, sem botão do grupo', email_pago_mensagem($insc, ['contato' => ['grupo_whatsapp' => ''] + $ev['contato']] + $ev, $site)['html'], 'Clique aqui para entrar no grupo', false);
-contem('texto: link do avatar', $m['texto'], 'Para fazer seu avatar do evento, acesse: https://site.test/avatar.php');
+contem('texto: link do avatar', $m['texto'], 'Para fazer seu avatar do evento, acesse: https://site.test/avatar');
 // Corredores também recebem este e-mail: o agradecimento não pode falar só em pedalar
 contem('texto: agradecimento neutro', $m['texto'], 'Obrigado por participar com a gente!');
 contem('html: agradecimento neutro', $m['html'], 'Obrigado por participar com a gente!');
@@ -112,13 +112,13 @@ confere('instruções: assunto', $mi['assunto'], 'Pague sua inscrição até 28/
 contem('instruções: saudação', $mi['texto'], 'Olá, Atleta Maria da Silva!');
 contem('instruções: copia e cola no texto', $mi['texto'], '00020126FALSO1001');
 contem('instruções: total', $mi['texto'], 'R$ 92,70');
-contem('instruções: link de pagamento', $mi['texto'], 'https://site.test/inscricao_recebida.php?c=AB12CD34EF&pagar=1');
+contem('instruções: link de pagamento', $mi['texto'], 'https://site.test/inscricao_recebida?c=AB12CD34EF&pagar=1');
 contem('instruções: prazo', $mi['texto'], '28/11 às 14h30');
 contem('instruções: vaga liberada', $mi['texto'], 'Depois do prazo, a inscrição expira e a vaga é liberada.');
 contem('instruções: QR no HTML', $mi['html'], 'cid:qr-pix');
 contem('instruções: copia e cola no HTML', $mi['html'], '00020126FALSO1001');
 contem('instruções: botão pagar', $mi['html'], 'Clique aqui para pagar com Pix');
-contem('instruções: link escapado no HTML', $mi['html'], 'inscricao_recebida.php?c=AB12CD34EF&amp;pagar=1');
+contem('instruções: link escapado no HTML', $mi['html'], 'inscricao_recebida?c=AB12CD34EF&amp;pagar=1');
 confere('instruções: imagem do QR anexada', $mi['imagens_dados']['qr-pix'] ?? null, ['dados' => 'PNGFALSO', 'tipo' => 'image/png']);
 $sem = email_instrucoes_mensagem($pend, $ev, $site, null);
 contem('instruções sem Pix: sem QR', $sem['html'], 'cid:qr-pix', false);
@@ -144,7 +144,7 @@ $ped = ['nome' => 'João Souza', 'email' => 'joao@t.test', 'codigo' => 'LABC2345
 $mp = email_pedido_pago_mensagem($ped, $ev, $site);
 confere('pedido pago: assunto', $mp['assunto'], 'Pedido LABC2345 confirmado – 2º Pedal Solidário');
 foreach (['Olá, João Souza!', 'LABC2345', '1 × Manga curta (M)', 'R$ 130,00', '2 × Bandana', 'R$ 51,00', 'R$ 181,00',
-          'no dia e local da retirada de kits, com documento e o código', 'https://site.test/pedido.php?c=LABC2345',
+          'no dia e local da retirada de kits, com documento e o código', 'https://site.test/pedido?c=LABC2345',
           '(43) 99675-9480', 'Lions Clube de Cornélio Procópio'] as $t) {
     contem('pedido pago: texto', $mp['texto'], $t);
     contem('pedido pago: html', $mp['html'], htmlspecialchars($t, ENT_QUOTES, 'UTF-8'));
@@ -166,10 +166,10 @@ $pix_ped = ['copia_cola' => '00020126FALSOPED', 'qr_base64' => base64_encode('PN
 $mpi = email_pedido_instrucoes_mensagem($ped, $ev, $site, $pix_ped);
 confere('pedido instruções: assunto', $mpi['assunto'], 'Pague seu pedido LABC2345 até 05/12 às 14h30 – 2º Pedal Solidário');
 foreach (['Olá, João Souza!', 'LABC2345', '1 × Manga curta (M)', '2 × Bandana', 'R$ 181,00', '05/12 às 14h30', '00020126FALSOPED',
-          'https://site.test/pedido.php?c=LABC2345&pagar=1'] as $t) {
+          'https://site.test/pedido?c=LABC2345&pagar=1'] as $t) {
     contem('pedido instruções: texto', $mpi['texto'], $t);
 }
-contem('pedido instruções: link escapado no HTML', $mpi['html'], 'pedido.php?c=LABC2345&amp;pagar=1');
+contem('pedido instruções: link escapado no HTML', $mpi['html'], 'pedido?c=LABC2345&amp;pagar=1');
 contem('pedido instruções: QR no HTML', $mpi['html'], 'cid:qr-pix');
 contem('pedido instruções: botão pagar', $mpi['html'], 'Clique aqui para pagar com Pix');
 confere('pedido instruções: imagem do QR anexada', $mpi['imagens_dados']['qr-pix'] ?? null, ['dados' => 'PNGPED', 'tipo' => 'image/png']);

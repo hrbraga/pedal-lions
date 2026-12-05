@@ -52,7 +52,7 @@ $usa_strava = false; // o script do Strava entra uma vez só, no fim, se alguma 
         <?php endif; ?>
 <br>
 <br>
-        <p><a class="btn btn--azul" href="inscricao.php">Fazer minha Inscrição</a></p>
+        <p><a class="btn btn--azul" href="inscricao">Fazer minha Inscrição</a></p>
     </div>
 </section>
 
