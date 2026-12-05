@@ -119,7 +119,8 @@ function loja_chave_nome(string $nome): string
 }
 
 /**
- * Lista de retirada: uma linha por CPF (inscrição paga e/ou pedidos pagos), ordenada por nome.
+ * Lista de retirada: uma linha por CPF com camiseta da inscrição paga e/ou itens de pedidos pagos, ordenada por nome
+ * (inscrito sem camiseta e sem pedido fica fora).
  * $pedidos_pagos: [['codigo','cpf','nome','itens' => [linhas de pedido_itens]]].
  * Retorna [['cpf','nome','inscricao','camiseta','itens','pedidos']] (textos prontos; vazio quando não há).
  */
@@ -156,6 +157,9 @@ function loja_retirada(array $inscricoes, array $pedidos_pagos, array $catalogo 
     }
     $linhas = [];
     foreach ($pessoas as $p) {
+        if ($p['camiseta'] === '' && !$p['itens']) {
+            continue; // inscrito sem camiseta e sem pedido: não tem o que retirar aqui
+        }
         $itens = [];
         foreach ($p['itens'] as $it) {
             $itens[] = $it['qtd'] . '× ' . $it['nome'] . ' (' . loja_tamanho_rotulo($it['tamanho']) . ')';

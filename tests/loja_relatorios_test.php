@@ -67,14 +67,15 @@ confere('colunas de tamanho: sem único quando não há', loja_fornecedor_coluna
 
 // Retirada
 $r = loja_retirada($insc, [$ped_ana, $ped_davi], $catalogo);
-confere('retirada: uma linha por CPF', count($r), 4);
-confere('retirada: ordenada por nome (acento)', array_column($r, 'nome'), ['Álvaro Teixeira', 'Ana Souza', 'Bruno Lima', 'Carla Dias']);
+confere('retirada: uma linha por CPF, só quem tem o que retirar', count($r), 3);
+confere('retirada: ordenada por nome (acento)', array_column($r, 'nome'), ['Álvaro Teixeira', 'Ana Souza', 'Bruno Lima']);
 $ana = $r[1];
 confere('retirada: Ana com inscrição e pedido', [$ana['inscricao'], $ana['camiseta'], $ana['itens'], $ana['pedidos']],
     ['AAAAAAAAA1', 'Manga curta (M)', '1× Manga curta (M); 2× Bandana (Único)', 'LAAAAAA2']);
 confere('retirada: comprador sem inscrição', [$r[0]['cpf'], $r[0]['inscricao'], $r[0]['camiseta'], $r[0]['itens'], $r[0]['pedidos']],
     ['86288366757', '', '', '1× Bandana (Único)', 'LBBBBBB3']);
-confere('retirada: inscrito sem pedido', [$r[3]['itens'], $r[3]['pedidos'], $r[3]['camiseta']], ['', '', '']);
+confere('retirada: inscrito com camiseta e sem pedido', [$r[2]['camiseta'], $r[2]['itens'], $r[2]['pedidos']], ['Manga curta (G)', '', '']);
+confere('retirada: inscrito sem camiseta e sem pedido fica fora', in_array('Carla Dias', array_column($r, 'nome'), true), false);
 $r2 = loja_retirada([], [$ped_ana, ['codigo' => 'LCCCCCC4', 'cpf' => '529.982.247-25', 'nome' => 'Ana', 'itens' => [
     ['tipo' => 'produto', 'slug' => 'bandana', 'nome' => 'Bandana', 'tamanho' => '', 'qtd' => 3]]]], $catalogo);
 confere('retirada: dois pedidos do mesmo CPF viram uma linha', count($r2), 1);

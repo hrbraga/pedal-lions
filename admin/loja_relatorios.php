@@ -6,6 +6,7 @@ require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../includes/loja.php';
 require_once __DIR__ . '/../includes/pedidos.php';
 require_once __DIR__ . '/../includes/loja_relatorios.php';
+require_once __DIR__ . '/../includes/loja_pdf.php';
 admin_exigir('pedidos');
 
 /** Evita que o Excel interprete texto digitado pelo participante como fórmula. */
@@ -70,6 +71,25 @@ if ($erro_banco === null && ($csv === 'fornecedor' || $csv === 'retirada')) {
     exit;
 }
 
+$tipo_pdf = (string) ($_GET['pdf'] ?? '');
+if ($erro_banco === null && ($tipo_pdf === 'fornecedor' || $tipo_pdf === 'retirada')) {
+    try {
+        $pdf = $tipo_pdf === 'fornecedor'
+            ? loja_pdf_fornecedor($ev, $fornecedor, $colunas, $pendentes, date('d/m/Y H:i'))
+            : loja_pdf_retirada($ev, $retirada, date('d/m/Y H:i'));
+    } catch (Throwable $e) {
+        error_log('Pedal Solidário – PDF da loja: ' . $e->getMessage());
+        flash('erro', 'Não foi possível gerar o PDF.');
+        header('Location: loja_relatorios.php?aba=' . $tipo_pdf);
+        exit;
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: attachment; filename="' . ($tipo_pdf === 'fornecedor' ? 'pedido-fornecedor-' : 'lista-retirada-') . date('Y-m-d-Hi') . '.pdf"');
+    header('Content-Length: ' . strlen($pdf));
+    echo $pdf;
+    exit;
+}
+
 $aba = ($_GET['aba'] ?? '') === 'retirada' ? 'retirada' : 'fornecedor';
 $titulo_admin = 'Relatórios da loja';
 $menu_ativo = 'pedidos';
@@ -95,7 +115,7 @@ require __DIR__ . '/_topo.php';
 <?php if ($aba === 'fornecedor'): ?>
     <h2>Pedido ao fornecedor</h2>
     <p>Camisetas das inscrições pagas somadas às da loja, e os demais produtos, só com o que está pago.</p>
-    <p><a class="adm-btn" href="loja_relatorios.php?csv=fornecedor">Baixar CSV</a></p>
+    <p><a class="adm-btn" href="loja_relatorios.php?pdf=fornecedor">Baixar PDF</a> <a class="adm-btn adm-btn--claro" href="loja_relatorios.php?csv=fornecedor">Baixar CSV</a></p>
     <?php if (!$fornecedor): ?>
         <p class="adm-vazio">Nada para pedir ainda.</p>
     <?php else: ?>
@@ -123,8 +143,8 @@ require __DIR__ . '/_topo.php';
     <?php endif; ?>
 <?php else: ?>
     <h2>Lista de retirada</h2>
-    <p>Uma linha por CPF, juntando o kit da inscrição e o que foi comprado na loja.</p>
-    <p><a class="adm-btn" href="loja_relatorios.php?csv=retirada">Baixar CSV</a></p>
+    <p>Uma linha por CPF, só de quem tem camiseta da inscrição paga ou itens da loja pagos. O PDF tem uma coluna para marcar quem já retirou.</p>
+    <p><a class="adm-btn" href="loja_relatorios.php?pdf=retirada">Baixar PDF</a> <a class="adm-btn adm-btn--claro" href="loja_relatorios.php?csv=retirada">Baixar CSV</a></p>
     <?php if (!$retirada): ?>
         <p class="adm-vazio">Ninguém para retirar ainda.</p>
     <?php else: ?>
