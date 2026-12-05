@@ -14,11 +14,14 @@ $url_pagina = preg_replace('#^(https?://[^/]+).*$#', '$1', $base_site) . strtok(
 
 $menu = [
     'inicio'      => ['./',              'Início'],
-    'rotas'       => ['rotas.php',       'Rotas'],
-    'programacao' => ['programacao.php', 'Programação'],
-    'regulamento' => ['regulamento.php', 'Regulamentos'],
-    'faq'         => ['faq.php',         'FAQ'],
-    'inscritos'   => ['inscritos.php',   'Inscritos'],
+    // grupo: o terceiro elemento é a lista de subpáginas (vira um submenu)
+    'info'        => ['', 'Informações', [
+        'programacao' => ['programacao.php', 'Programação'],
+        'rotas'       => ['rotas.php',       'Rotas'],
+        'regulamento' => ['regulamento.php', 'Regulamentos'],
+        'faq'         => ['faq.php',         'FAQ'],
+    ]],
+    'inscritos'   => ['inscritos.php',   'Lista de inscritos'],
     'avatar'      => ['avatar.php',      'Eu vou!'],
 ];
 // A lista pública de inscritos só entra no menu quando liberada no painel
@@ -84,9 +87,23 @@ if (loja_aberta($ev, date('Y-m-d')) && sicoob_config()) {
 
         <nav id="menu-principal" class="menu" aria-label="Principal">
             <ul>
-                <?php foreach ($menu as $chave => [$url, $rotulo]): ?>
-                    <li>
-                        <a href="<?= e($url) ?>"<?= $pagina === $chave ? ' aria-current="page"' : '' ?>><?= e($rotulo) ?></a>
+                <?php foreach ($menu as $chave => $item): ?>
+                    <?php [$url, $rotulo] = $item; ?>
+                    <?php if (!empty($item[2])): // grupo com submenu ?>
+                        <?php $atual = isset($item[2][$pagina]); ?>
+                        <li class="menu__grupo">
+                            <button type="button" class="menu__grupo-botao<?= $atual ? ' atual' : '' ?>" aria-expanded="false" aria-controls="sub-<?= e($chave) ?>"><?= e($rotulo) ?></button>
+                            <ul id="sub-<?= e($chave) ?>" class="menu__sub">
+                                <?php foreach ($item[2] as $sub_chave => [$sub_url, $sub_rotulo]): ?>
+                                    <li><a href="<?= e($sub_url) ?>"<?= $pagina === $sub_chave ? ' aria-current="page"' : '' ?>><?= e($sub_rotulo) ?></a></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </li>
+                        <?php continue; ?>
+                    <?php endif; ?>
+                    <?php $destaque = $chave === 'loja'; // a loja aparece como botão branco, ao lado do Inscreva-se ?>
+                    <li<?= $destaque ? ' class="menu__cta"' : '' ?>>
+                        <a<?= $destaque ? ' class="btn btn--branco btn--pequeno"' : '' ?> href="<?= e($url) ?>"<?= $pagina === $chave ? ' aria-current="page"' : '' ?>><?= e($rotulo) ?></a>
                     </li>
                 <?php endforeach; ?>
                 <li class="menu__cta">

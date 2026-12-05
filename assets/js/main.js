@@ -12,6 +12,37 @@
         });
     }
 
+    /* ---------- Submenus (Informações): abre no clique/toque; no computador também ao passar o mouse ---------- */
+    var grupos = document.querySelectorAll('.menu__grupo');
+    function fecharGrupo(g) {
+        g.classList.remove('aberto');
+        g.querySelector('.menu__grupo-botao').setAttribute('aria-expanded', 'false');
+    }
+    grupos.forEach(function (g) {
+        var b = g.querySelector('.menu__grupo-botao');
+        // no celular, o grupo da página atual já vem aberto
+        if (b.classList.contains('atual') && window.matchMedia('(max-width: 1000px)').matches) {
+            g.classList.add('aberto');
+            b.setAttribute('aria-expanded', 'true');
+        }
+        b.addEventListener('click', function () {
+            var aberto = g.classList.toggle('aberto');
+            b.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+        });
+    });
+    document.addEventListener('click', function (ev) {
+        grupos.forEach(function (g) { if (!g.contains(ev.target)) fecharGrupo(g); });
+    });
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Escape') return;
+        grupos.forEach(function (g) {
+            if (g.classList.contains('aberto')) {
+                fecharGrupo(g);
+                g.querySelector('.menu__grupo-botao').focus();
+            }
+        });
+    });
+
     /* ---------- Patrocinadores: faixa que anda sozinha ----------
        Usa a rolagem nativa do navegador (scrollLeft), que funciona bem em celulares.
        Pausa ao tocar/arrastar, ao passar o mouse (só em computador), ao focar com o teclado
@@ -344,7 +375,6 @@
     var resumoCam = document.getElementById('resumo-camiseta');
     var resumoVal = document.getElementById('resumo-valor');
     var queroCam = document.getElementById('quero-camiseta');
-    var blocoTamanho = document.getElementById('camiseta-tamanho');
     var selTamanho = document.getElementById('tamanho');
 
     function formatarMoeda(n) {
@@ -450,11 +480,9 @@
 
     if (queroCam) {
         queroCam.addEventListener('change', function () {
-            blocoTamanho.hidden = !queroCam.checked;
-            selTamanho.required = queroCam.checked;
+            liberarCamiseta();
             if (!queroCam.checked) selTamanho.value = '';
             atualizarResumo();
-            if (queroCam.checked) selTamanho.focus();
         });
         selTamanho.addEventListener('change', atualizarResumo);
         form.querySelectorAll('input[name="camiseta_modelo"]').forEach(function (r) {
@@ -471,8 +499,16 @@
     }
     if (queroCam) {
         // Estado inicial (importante quando a página recarrega com erros de validação)
-        blocoTamanho.hidden = !queroCam.checked;
-        selTamanho.required = queroCam.checked;
+        liberarCamiseta();
+    }
+    // Os modelos e o tamanho ficam à vista, mas só dá para escolher depois de marcar "Quero comprar a camiseta oficial"
+    function liberarCamiseta() {
+        var ligado = queroCam.checked;
+        var grade = document.getElementById('camisetas');
+        if (grade) grade.classList.toggle('camisetas--bloqueadas', !ligado);
+        form.querySelectorAll('input[name="camiseta_modelo"]').forEach(function (r) { r.disabled = !ligado; });
+        selTamanho.disabled = !ligado;
+        selTamanho.required = ligado;
     }
     atualizarResumo();
     if (nascimento.value) nascimento.dispatchEvent(new Event('change'));

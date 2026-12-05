@@ -424,7 +424,15 @@ require __DIR__ . '/includes/header.php';
                         <legend>Camiseta oficial <span class="dica-legenda">(opcional)</span></legend>
 
                         <?php if ($cam_aberta): ?>
-                            <div class="camisetas" role="radiogroup" aria-label="Modelo da camiseta">
+                            <?php $cam_off = empty($old['quero_camiseta']) ? ' disabled' : ''; // modelos e tamanho só liberam ao marcar a compra ?>
+                            <label class="aceite camiseta__quero">
+                                <input type="checkbox" id="quero-camiseta" name="quero_camiseta" value="1"<?= marcado('quero_camiseta') ?>>
+                                <span>Quero comprar a camiseta oficial</span>
+                            </label>
+                            <p class="dica">Valor à parte da inscrição. Compra disponível até <strong><?= e(data_br($cam['prazo_iso'])) ?></strong>; depois dessa data não será possível adicionar a camiseta. Limite de uma camiseta por atleta.</p>
+                            <p class="dica">Caso queira comprar mais camisas, acesse a loja após a efetivação da sua inscrição.</p>
+
+                            <div id="camisetas" class="camisetas<?= $cam_off ? ' camisetas--bloqueadas' : '' ?>" role="radiogroup" aria-label="Modelo da camiseta">
                                 <?php foreach ($cam_modelos as $m): ?>
                                     <?php
                                     $foto_m   = $m['foto'] !== '' && camiseta_imagem_valida($m['foto'], patro_raiz()) ? $m['foto'] : $cam_arte;
@@ -434,7 +442,7 @@ require __DIR__ . '/includes/header.php';
                                         <label class="camiseta-card__escolha">
                                             <input type="radio" name="camiseta_modelo" value="<?= e($m['slug']) ?>"
                                                    data-valor="<?= e(number_format($m['valor'], 2, '.', '')) ?>" data-nome="<?= e($m['nome']) ?>"
-                                                   <?= ($old['camiseta_modelo'] ?? '') === $m['slug'] || count($cam_modelos) === 1 ? ' checked' : '' ?>>
+                                                   <?= ($old['camiseta_modelo'] ?? '') === $m['slug'] || count($cam_modelos) === 1 ? ' checked' : '' ?><?= $cam_off ?>>
                                             <span class="camiseta-card__foto">
                                                 <?php if ($foto_m): ?>
                                                     <img src="<?= e($foto_m) ?>" alt="<?= e($m['nome']) ?>" loading="lazy">
@@ -458,16 +466,9 @@ require __DIR__ . '/includes/header.php';
                             </div>
 
                             <div class="camiseta__dados">
-                                <p class="dica">Valor à parte da inscrição. Compra disponível até <strong><?= e(data_br($cam['prazo_iso'])) ?></strong>; depois dessa data não será possível adicionar a camiseta. Limite de uma camiseta por atleta.</p>
-
-                                <label class="aceite">
-                                    <input type="checkbox" id="quero-camiseta" name="quero_camiseta" value="1"<?= marcado('quero_camiseta') ?>>
-                                    <span>Quero comprar a camiseta oficial</span>
-                                </label>
-
-                                <div id="camiseta-tamanho" class="campo"<?= empty($old['quero_camiseta']) ? ' hidden' : '' ?>>
+                                <div id="camiseta-tamanho" class="campo">
                                     <label for="tamanho">Tamanho</label>
-                                    <select id="tamanho" name="camiseta_tamanho">
+                                    <select id="tamanho" name="camiseta_tamanho"<?= $cam_off ?: ' required' ?>>
                                         <option value="">Selecione o tamanho</option>
                                         <?php foreach ($cam['tamanhos'] as $t): ?>
                                             <option value="<?= e($t) ?>"<?= escolhido('camiseta_tamanho', $t) ?>><?= e($t) ?></option>
