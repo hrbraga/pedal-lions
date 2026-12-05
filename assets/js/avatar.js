@@ -49,6 +49,11 @@
         return { w: f.largura, h: f.altura };
     }
 
+    /** Janela transparente da moldura (ou a imagem toda, enquanto a moldura não carregou): referência do zoom. */
+    function areaDe(formato) {
+        return buracos[formato] || saidaDe(formato);
+    }
+
     function dimsFoto() {
         return { w: foto.width, h: foto.height };
     }
@@ -68,7 +73,7 @@
         c.clearRect(0, 0, s.w, s.h);
         if (foto) {
             var e = estadoDe(formato);
-            var escala = G.escalaBase(dimsFoto(), s) * e.zoom;
+            var escala = G.escalaBase(dimsFoto(), areaDe(formato)) * e.zoom;
             c.fillStyle = '#0A1E4D';
             c.fillRect(0, 0, s.w, s.h);
             c.imageSmoothingEnabled = true;
@@ -124,6 +129,8 @@
     }
 
     function mostrarZoom(zoom) {
+        // o mínimo depende da foto e da janela: abaixo de 1 a foto inteira vai cabendo na janela
+        zoomRange.min = foto ? String(Math.min(1, G.zoomMinimo(dimsFoto(), areaDe(formatoAtual)))) : "1";
         zoomRange.value = zoom;
         zoomRange.setAttribute('aria-valuetext', Math.round(zoom * 100) + '%');
     }
@@ -299,7 +306,7 @@
         var anterior = ponteiros[ev.pointerId];
         ponteiros[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
         var f = fatorTela();
-        var s = saidaDe(formatoAtual);
+        var s = areaDe(formatoAtual);
         var e = estadoDe(formatoAtual);
 
         if (pinca && meioAntes) {
@@ -327,7 +334,7 @@
         ev.preventDefault();
         var e = estadoDe(formatoAtual);
         var novo = e.zoom * Math.exp(-ev.deltaY * 0.0015);
-        definirEstado(G.zoomEm(e, novo, pontoNaSaida(ev.clientX, ev.clientY), dimsFoto(), saidaDe(formatoAtual)));
+        definirEstado(G.zoomEm(e, novo, pontoNaSaida(ev.clientX, ev.clientY), dimsFoto(), areaDe(formatoAtual)));
     }, { passive: false });
 
     /** Zoom a partir do centro do recorte da moldura (ou da imagem, se ainda não houver recorte). */
@@ -335,7 +342,7 @@
         var s = saidaDe(formatoAtual);
         var b = buracos[formatoAtual];
         var centro = b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : { x: s.w / 2, y: s.h / 2 };
-        definirEstado(G.zoomEm(estadoDe(formatoAtual), novo, centro, dimsFoto(), s));
+        definirEstado(G.zoomEm(estadoDe(formatoAtual), novo, centro, dimsFoto(), areaDe(formatoAtual)));
     }
 
     zoomRange.addEventListener('input', function () {
@@ -348,7 +355,7 @@
         var desloc = { ArrowLeft: [-passo, 0], ArrowRight: [passo, 0], ArrowUp: [0, -passo], ArrowDown: [0, passo] }[ev.key];
         var e = estadoDe(formatoAtual);
         if (desloc) {
-            definirEstado(G.mover(e, desloc[0], desloc[1], dimsFoto(), saidaDe(formatoAtual)));
+            definirEstado(G.mover(e, desloc[0], desloc[1], dimsFoto(), areaDe(formatoAtual)));
         } else if (ev.key === '+' || ev.key === '=') {
             zoomNoCentro(e.zoom * 1.1);
         } else if (ev.key === '-' || ev.key === '_') {

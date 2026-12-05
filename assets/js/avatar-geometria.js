@@ -26,47 +26,62 @@
         }
     };
 
-    /** Escala que faz a foto cobrir a saída inteira (zoom 1). */
-    function escalaBase(foto, saida) {
-        return Math.max(saida.w / foto.w, saida.h / foto.h);
+    /**
+     * `area` é a janela da moldura ({x, y, w, h}) ou, sem ela, a saída inteira ({w, h}, com x = y = 0).
+     * Escala que faz a foto cobrir a área (zoom 1).
+     */
+    function escalaBase(foto, area) {
+        return Math.max(area.w / foto.w, area.h / foto.h);
     }
 
     function entre(v, min, max) {
         return Math.min(max, Math.max(min, v));
     }
 
-    /** Zoom em [1, ZOOM_MAX] e posição tal que a foto sempre cubra a saída. */
-    function limitar(estado, foto, saida) {
-        var zoom = entre(estado.zoom, 1, ZOOM_MAX);
-        var s = escalaBase(foto, saida) * zoom;
+    /** Menor zoom: a foto inteira cabe na área (pode sobrar fundo nas laterais ou em cima e embaixo). */
+    function zoomMinimo(foto, area) {
+        return Math.min(area.w / foto.w, area.h / foto.h) / escalaBase(foto, area);
+    }
+
+    /**
+     * Zoom em [zoomMinimo, ZOOM_MAX]. Em cada eixo: se a foto é maior que a área, ela cobre a área inteira;
+     * se é menor, fica toda dentro da área.
+     */
+    function limitar(estado, foto, area) {
+        var zoom = entre(estado.zoom, zoomMinimo(foto, area), ZOOM_MAX);
+        var s = escalaBase(foto, area) * zoom;
+        var ax = area.x || 0, ay = area.y || 0;
+        var x1 = ax, x2 = ax + area.w - foto.w * s;
+        var y1 = ay, y2 = ay + area.h - foto.h * s;
         return {
             zoom: zoom,
-            x: entre(estado.x, saida.w - foto.w * s, 0),
-            y: entre(estado.y, saida.h - foto.h * s, 0)
+            x: entre(estado.x, Math.min(x1, x2), Math.max(x1, x2)),
+            y: entre(estado.y, Math.min(y1, y2), Math.max(y1, y2))
         };
     }
 
-    /** Zoom 1 com o centro da foto no centro do recorte (ou da saída). */
+    /** Zoom 1 (cobrindo a janela, ou a saída se não houver janela) com o centro da foto no centro dela. */
     function estadoInicial(foto, saida, buraco) {
-        var s = escalaBase(foto, saida);
-        var cx = buraco ? buraco.x + buraco.w / 2 : saida.w / 2;
-        var cy = buraco ? buraco.y + buraco.h / 2 : saida.h / 2;
-        return limitar({ zoom: 1, x: cx - (foto.w * s) / 2, y: cy - (foto.h * s) / 2 }, foto, saida);
+        var area = buraco || saida;
+        var s = escalaBase(foto, area);
+        var cx = (area.x || 0) + area.w / 2;
+        var cy = (area.y || 0) + area.h / 2;
+        return limitar({ zoom: 1, x: cx - (foto.w * s) / 2, y: cy - (foto.h * s) / 2 }, foto, area);
     }
 
-    function mover(estado, dx, dy, foto, saida) {
-        return limitar({ zoom: estado.zoom, x: estado.x + dx, y: estado.y + dy }, foto, saida);
+    function mover(estado, dx, dy, foto, area) {
+        return limitar({ zoom: estado.zoom, x: estado.x + dx, y: estado.y + dy }, foto, area);
     }
 
     /** Muda o zoom mantendo fixo o ponto da foto que está sob `ponto` (coordenadas da saída). */
-    function zoomEm(estado, novoZoom, ponto, foto, saida) {
-        var base = escalaBase(foto, saida);
-        var zoom = entre(novoZoom, 1, ZOOM_MAX);
+    function zoomEm(estado, novoZoom, ponto, foto, area) {
+        var base = escalaBase(foto, area);
+        var zoom = entre(novoZoom, zoomMinimo(foto, area), ZOOM_MAX);
         var sAntes = base * estado.zoom;
         var sDepois = base * zoom;
         var fx = (ponto.x - estado.x) / sAntes;
         var fy = (ponto.y - estado.y) / sAntes;
-        return limitar({ zoom: zoom, x: ponto.x - fx * sDepois, y: ponto.y - fy * sDepois }, foto, saida);
+        return limitar({ zoom: zoom, x: ponto.x - fx * sDepois, y: ponto.y - fy * sDepois }, foto, area);
     }
 
     /** Retângulo envolvente dos pixels com alfa < limiar (dados RGBA de getImageData). */
@@ -98,6 +113,7 @@
         LADO_MAX_FOTO: LADO_MAX_FOTO,
         FORMATOS: FORMATOS,
         escalaBase: escalaBase,
+        zoomMinimo: zoomMinimo,
         limitar: limitar,
         estadoInicial: estadoInicial,
         mover: mover,

@@ -32,6 +32,34 @@ test('zoomEm mantém o ponto sob o dedo', () => {
     assert.deepEqual(r, { zoom: 2, x: -540, y: -540 });
 });
 
+test('com a janela da moldura: zoom 1 cobre só a janela', () => {
+    const f = { w: 1000, h: 2000 }, b = { x: 100, y: 500, w: 600, h: 800 }; // cobrir a janela: escala 0.6 (largura)
+    assert.equal(G.escalaBase(f, b), 0.6);
+    assert.deepEqual(G.estadoInicial(f, { w: 1080, h: 1920 }, b), { zoom: 1, x: 100, y: 300 }); // 600×1200, centrada
+});
+
+test('zoomMinimo deixa a foto inteira caber na janela', () => {
+    const f = { w: 1000, h: 2000 }, b = { x: 100, y: 500, w: 600, h: 800 };
+    assert.equal(G.zoomMinimo(f, b), 0.4 / 0.6); // caber: 0.4 (altura) ÷ cobrir: 0.6
+    assert.equal(G.zoomMinimo({ w: 600, h: 800 }, b), 1); // mesma proporção: cobrir = caber
+});
+
+test('limitar abaixo de 1: foto menor que a janela fica dentro dela', () => {
+    const f = { w: 1000, h: 2000 }, b = { x: 100, y: 500, w: 600, h: 800 };
+    const z = G.zoomMinimo(f, b); // foto vira 400×800
+    const r = G.limitar({ zoom: 0.1, x: 0, y: 0 }, f, b);
+    assert.equal(r.zoom, z);
+    assert.ok(Math.abs(r.x - 100) < 1e-9 && Math.abs(r.y - 500) < 1e-9, JSON.stringify(r)); // encostada no canto da janela
+    const r2 = G.limitar({ zoom: z, x: 9999, y: 9999 }, f, b);
+    assert.ok(Math.abs(r2.x - 300) < 1e-9 && Math.abs(r2.y - 500) < 1e-9, JSON.stringify(r2)); // 100+600-400; altura exata
+});
+
+test('zoomEm desce até o mínimo da janela', () => {
+    const f = { w: 1000, h: 2000 }, b = { x: 100, y: 500, w: 600, h: 800 };
+    const r = G.zoomEm({ zoom: 1, x: 100, y: 300 }, 0.01, { x: 400, y: 900 }, f, b);
+    assert.equal(r.zoom, G.zoomMinimo(f, b));
+});
+
 test('areaTransparente acha o retângulo do recorte', () => {
     const w = 4, h = 3, px = new Uint8ClampedArray(w * h * 4).fill(255);
     px[(1 * w + 1) * 4 + 3] = 0;
