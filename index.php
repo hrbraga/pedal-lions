@@ -50,7 +50,10 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
     </div>
 </section>
 
-<?php $patrocinadores = patrocinadores(); ?>
+<?php
+$patrocinadores = patrocinadores();
+shuffle($patrocinadores); // ordem sorteada a cada visita: ninguém fica sempre na frente (carrossel e modal)
+?>
 <?php if ($patrocinadores): ?>
 <section class="patrocinio" aria-labelledby="patrocinio-titulo">
     <div class="wrap patrocinio__topo">
@@ -76,6 +79,26 @@ $banner = imagem_opcional('banner.jpg'); // Se existir assets/img/banner.jpg, el
         </div>
     </div>
 </section>
+
+<?php $sorteado = $patrocinadores[0]; // a lista já vem embaralhada: o primeiro é o sorteado desta visita ?>
+<!-- Modal do patrocinador sorteado: abre ao entrar na página (uma vez por visita) e fecha sozinho em 5 s (assets/js/main.js) -->
+<dialog id="modal-patrocinio" class="modal modal--patrocinio" aria-label="Patrocinador oficial: <?= e($sorteado['nome']) ?>">
+    <button type="button" class="modal__fechar" data-fechar aria-label="Fechar">&times;</button>
+    <div class="patro-modal">
+        <img class="patro-modal__moldura" src="<?= e(asset('assets/img/moldura-patrocinador.jpg')) ?>" alt="" width="900" height="900">
+        <div class="patro-modal__logo">
+            <?php if ($sorteado['url'] !== ''): ?>
+                <a href="<?= e($sorteado['url']) ?>" target="_blank" rel="noopener sponsored" aria-label="<?= e($sorteado['nome']) ?> (abre em nova aba)">
+                    <img src="<?= e($sorteado['arquivo']) ?>" alt="<?= e($sorteado['nome']) ?>" decoding="async">
+                </a>
+            <?php else: ?>
+                <img src="<?= e($sorteado['arquivo']) ?>" alt="<?= e($sorteado['nome']) ?>" decoding="async">
+            <?php endif; ?>
+        </div>
+        <span class="patro-modal__tempo" aria-hidden="true"></span>
+    </div>
+    <button type="button" class="btn btn--ouro patro-modal__fechar" data-fechar>Fechar</button>
+</dialog>
 <?php endif; ?>
 
 <section class="secao">

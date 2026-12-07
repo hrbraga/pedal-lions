@@ -828,6 +828,43 @@ dialog.modal p { margin: 0; color: var(--suave); }
 }
 .modal__fechar:hover { background: var(--azul-2); }
 
+/* Modal do patrocinador sorteado (página inicial): a moldura ocupa o modal todo e o logo entra no quadro dela */
+dialog.modal--patrocinio {
+    width: min(92vw, 520px, 74vh);
+    padding: 0;
+    border-top: 0;
+    background: var(--azul);
+    overflow: hidden;
+}
+.patro-modal { position: relative; }
+dialog.modal .patro-modal__moldura { display: block; width: 100%; height: auto; max-height: none; }
+/* Cobre o quadriculado da arte (que faz parte do JPG) com um quadro branco do mesmo tamanho */
+.patro-modal__logo {
+    position: absolute;
+    left: 18.4%; top: 37.2%;
+    width: 62.6%; height: 60.6%;
+    background: var(--branco);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    padding: 6%;
+}
+.patro-modal__logo a { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+dialog.modal .patro-modal__logo img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+/* Barra que esvazia em 5 s: mostra quando o modal vai fechar sozinho */
+.patro-modal__tempo {
+    position: absolute; left: 0; bottom: 0;
+    width: 100%; height: 5px;
+    background: var(--ouro);
+    transform-origin: left;
+}
+dialog.contando .patro-modal__tempo { animation: patro-tempo 5s linear forwards; }
+@keyframes patro-tempo { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.patro-modal__fechar { display: block; width: calc(100% - 2rem); margin: .9rem auto 1rem; }
+dialog.modal--patrocinio .modal__fechar { background: rgba(10, 30, 77, .85); }
+@media (prefers-reduced-motion: reduce) {
+    dialog.contando .patro-modal__tempo { animation: none; }
+}
+
 /* --------------------------------------------------------------------------
    Inscrição recebida
    -------------------------------------------------------------------------- */

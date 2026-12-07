@@ -279,9 +279,31 @@
             // Clique fora do conteúdo (no fundo escurecido) fecha o modal
             if (ev.target === dlg) dlg.close();
         });
-        var fechar = dlg.querySelector('[data-fechar]');
-        if (fechar) fechar.addEventListener('click', function () { dlg.close(); });
+        dlg.querySelectorAll('[data-fechar]').forEach(function (fechar) {
+            fechar.addEventListener('click', function () { dlg.close(); });
+        });
     });
+
+    /* ---------- Modal do patrocinador sorteado (página inicial) ----------
+       O servidor já sorteia qual patrocinador vem. Abre ao entrar, uma vez por visita
+       (sessionStorage: volta só numa aba/visita nova) e fecha sozinho em 5 s; a barrinha mostra o tempo. */
+    (function () {
+        var dlg = document.getElementById('modal-patrocinio');
+        if (!dlg || typeof dlg.showModal !== 'function') return;
+        var CHAVE = 'patrocinio-modal-visto';
+        try {
+            if (window.sessionStorage.getItem(CHAVE)) return;
+            window.sessionStorage.setItem(CHAVE, '1');
+        } catch (e) { /* navegação privada sem storage: mostra mesmo assim */ }
+
+        var relogio = window.setTimeout(function () { if (dlg.open) dlg.close(); }, 5000);
+        dlg.addEventListener('close', function () { window.clearTimeout(relogio); });
+        dlg.showModal();
+        dlg.classList.add('contando'); // dispara a barra de tempo (CSS)
+        // o foco vai para o botão Fechar de baixo, e não para o logo (que é link)
+        var botaoFechar = dlg.querySelector('.patro-modal__fechar');
+        if (botaoFechar) botaoFechar.focus();
+    })();
 
     /* Foto ou tabela de medidas de um modelo de camiseta, ampliada no mesmo modal */
     var modalCam = document.getElementById('modal-camiseta');
